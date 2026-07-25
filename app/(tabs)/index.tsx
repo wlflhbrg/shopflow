@@ -1,98 +1,272 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const router = useRouter();
+  const { lists, createList } = useShoppingLists();
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newListName, setNewListName] = useState('');
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const handleCreateList = () => {
+    const trimmedTitle = newListName.trim();
+
+    if (!trimmedTitle) {
+      return;
+    }
+
+    createList(trimmedTitle);
+    setNewListName('');
+    setShowCreateModal(false);
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        <View style={styles.headerBlock}>
+          <Text style={styles.title}>ShopFlow</Text>
+          <Text style={styles.subtitle}>Deine Einkaufslisten</Text>
+        </View>
+
+        <Pressable
+          onPress={() => setShowCreateModal(true)}
+          style={styles.createButton}
+          accessibilityRole="button"
+          accessibilityLabel="Neue Liste">
+          <Text style={styles.createButtonText}>Neue Liste</Text>
+        </Pressable>
+
+        {lists.length === 0 ? (
+          <View style={styles.emptyStateCard}>
+            <Text style={styles.emptyStateTitle}>Noch keine Listen vorhanden</Text>
+            <Text style={styles.emptyStateText}>
+              Erstelle deine erste Einkaufsliste, um loszulegen.
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={lists}
+            keyExtractor={(list) => list.id}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => {
+              const uncheckedCount = item.items.filter((shoppingItem) => !shoppingItem.checked).length;
+
+              return (
+                <Pressable
+                  onPress={() => router.push(`/list/${item.id}` as never)}
+                  style={styles.listCard}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Öffne Liste ${item.title}`}>
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.listTitle}>{item.title}</Text>
+                    <Text style={styles.listMeta}>{uncheckedCount} offen</Text>
+                  </View>
+                  <Text style={styles.storeName}>{item.storeName}</Text>
+                  <Text style={styles.itemSummary}>
+                    {item.items.length} Artikel · {uncheckedCount} offen
+                  </Text>
+                </Pressable>
+              );
+            }}
+          />
+        )}
+      </View>
+
+      <Modal visible={showCreateModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Neue Einkaufsliste</Text>
+            <TextInput
+              value={newListName}
+              onChangeText={setNewListName}
+              placeholder="Name der Liste"
+              placeholderTextColor="#8f9a96"
+              style={styles.modalInput}
+              returnKeyType="done"
+              onSubmitEditing={handleCreateList}
+            />
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={() => {
+                  setShowCreateModal(false);
+                  setNewListName('');
+                }}
+                style={styles.secondaryButton}
+                accessibilityRole="button"
+                accessibilityLabel="Abbrechen">
+                <Text style={styles.secondaryButtonText}>Abbrechen</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleCreateList}
+                style={styles.primaryButton}
+                accessibilityRole="button"
+                accessibilityLabel="Erstellen">
+                <Text style={styles.primaryButtonText}>Erstellen</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#f3f4f6',
   },
-  stepContainer: {
-    gap: 8,
+  container: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 24,
+    backgroundColor: '#f3f4f6',
+  },
+  headerBlock: {
+    marginBottom: 16,
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  subtitle: {
+    fontSize: 15,
+    color: '#6b7280',
+    marginTop: 4,
+  },
+  createButton: {
+    backgroundColor: '#2f9e44',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  createButtonText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  listContent: {
+    paddingBottom: 12,
+  },
+  listCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    marginBottom: 12,
+    shadowColor: '#000000',
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  listTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  listMeta: {
+    fontSize: 13,
+    color: '#2f9e44',
+    fontWeight: '600',
+  },
+  storeName: {
+    fontSize: 14,
+    color: '#6b7280',
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  itemSummary: {
+    fontSize: 14,
+    color: '#111827',
+  },
+  emptyStateCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+  emptyStateTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 6,
+  },
+  emptyStateText: {
+    fontSize: 14,
+    color: '#6b7280',
+    textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    backgroundColor: 'rgba(17, 24, 39, 0.35)',
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 12,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 16,
+    fontSize: 15,
+    color: '#111827',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  secondaryButton: {
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: '#f3f4f6',
+  },
+  secondaryButtonText: {
+    color: '#374151',
+    fontWeight: '600',
+  },
+  primaryButton: {
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: '#2f9e44',
+  },
+  primaryButtonText: {
+    color: '#ffffff',
+    fontWeight: '600',
   },
 });
