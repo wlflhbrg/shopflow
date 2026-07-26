@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 
 import { ProductAutocomplete } from '@/src/features/products/components/product-autocomplete';
+import { ProductQuickAdd } from '@/src/features/products/components/product-quick-add';
+import { useProductHistory } from '@/src/features/products/history/use-product-history';
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
 import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
 import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-section-sorter';
@@ -20,7 +22,9 @@ export default function ListDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { lists, addItem, toggleItem } = useShoppingLists();
+  const { isHistoryHydrated, recentProducts, frequentProducts, recordProductUsage } = useProductHistory();
   const [newItemName, setNewItemName] = useState('');
+  const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
 
   const list = lists.find((currentList) => currentList.id === id);
   const uncheckedCount = list?.items.filter((item) => !item.checked).length ?? 0;
@@ -59,6 +63,25 @@ export default function ListDetailScreen() {
     }
 
     addItem(list.id, trimmedName);
+    void recordProductUsage({ displayName: trimmedName });
+    setNewItemName('');
+  };
+
+  const handleSelectQuickEntry = async (entry: { displayName: string; productId: string | null }) => {
+    if (isAddingQuickEntry) {
+      return;
+    }
+
+    setIsAddingQuickEntry(true);
+    addItem(list.id, entry.displayName);
+    await recordProductUsage({ productId: entry.productId ?? undefined, displayName: entry.displayName });
+    setNewItemName('');
+    setIsAddingQuickEntry(false);
+  };
+
+  const handleSelectProduct = async (product: { canonicalName: string; id: string }) => {
+    addItem(list.id, product.canonicalName);
+    await recordProductUsage({ productId: product.id, displayName: product.canonicalName });
     setNewItemName('');
   };
 
@@ -87,10 +110,7 @@ export default function ListDetailScreen() {
             <ProductAutocomplete
               value={newItemName}
               onChangeText={setNewItemName}
-              onSelectProduct={(product) => {
-                addItem(list.id, product.canonicalName);
-                setNewItemName('');
-              }}
+              onSelectProduct={handleSelectProduct}
               onSubmitFreeText={handleAddItem}
               placeholder="Artikel hinzufügen"
             />
@@ -103,6 +123,15 @@ export default function ListDetailScreen() {
             <Text style={styles.addButtonText}>+</Text>
           </Pressable>
         </KeyboardAvoidingView>
+
+        {!newItemName.trim() && !isHistoryHydrated ? null : (
+          <ProductQuickAdd
+            recentProducts={recentProducts}
+            frequentProducts={frequentProducts}
+            onSelectEntry={handleSelectQuickEntry}
+            loading={!isHistoryHydrated}
+          />
+        )}
 
         {isReweList ? (
           <View style={styles.noticeCard}>
