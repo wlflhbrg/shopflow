@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
     FlatList,
     Pressable,
@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
+import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
+import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-section-sorter';
 
 export default function ListDetailScreen() {
   const router = useRouter();
@@ -19,6 +21,16 @@ export default function ListDetailScreen() {
   const [newItemName, setNewItemName] = useState('');
 
   const list = lists.find((currentList) => currentList.id === id);
+  const uncheckedCount = list?.items.filter((item) => !item.checked).length ?? 0;
+  const isReweList = list?.storeName === reweSachsenheim.name;
+
+  const groupedSections = useMemo(() => {
+    if (!isReweList || !list) {
+      return null;
+    }
+
+    return groupShoppingItemsByStoreSection(list.items, reweSachsenheim);
+  }, [isReweList, list]);
 
   if (!list) {
     return (
@@ -36,8 +48,6 @@ export default function ListDetailScreen() {
       </SafeAreaView>
     );
   }
-
-  const uncheckedCount = list.items.filter((item) => !item.checked).length;
 
   const handleAddItem = () => {
     const trimmedName = newItemName.trim();
@@ -86,27 +96,70 @@ export default function ListDetailScreen() {
           </Pressable>
         </View>
 
-        <FlatList
-          data={list.items}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => toggleItem(list.id, item.id)}
-              style={styles.itemRow}
-              accessibilityRole="checkbox"
-              accessibilityLabel={`Markiere ${item.name}`}>
-              <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>
-                {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
+        {isReweList ? (
+          <View style={styles.noticeCard}>
+            <Text style={styles.noticeTitle}>Vorläufige Sortierung für REWE Sachsenheim</Text>
+            <Text style={styles.noticeText}>
+              Die genaue Reihenfolge wird noch im Markt geprüft.
+            </Text>
+          </View>
+        ) : null}
+
+        {isReweList && groupedSections ? (
+          <FlatList
+            data={groupedSections}
+            keyExtractor={({ section }) => section.id}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => (
+              <View style={styles.sectionBlock}>
+                <Text style={styles.sectionTitle}>{item.section.name}</Text>
+                {item.items.map((shoppingItem) => (
+                  <ShoppingItemRow
+                    key={shoppingItem.id}
+                    item={shoppingItem}
+                    onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                  />
+                ))}
               </View>
-              <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>
-                {item.name}
-              </Text>
-            </Pressable>
-          )}
-        />
+            )}
+          />
+        ) : (
+          <FlatList
+            data={list.items}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => (
+              <ShoppingItemRow
+                key={item.id}
+                item={item}
+                onToggle={() => toggleItem(list.id, item.id)}
+              />
+            )}
+          />
+        )}
       </View>
     </SafeAreaView>
+  );
+}
+
+function ShoppingItemRow({
+  item,
+  onToggle,
+}: {
+  item: { id: string; name: string; checked: boolean };
+  onToggle: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onToggle}
+      style={styles.itemRow}
+      accessibilityRole="checkbox"
+      accessibilityLabel={`Markiere ${item.name}`}>
+      <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>
+        {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
+      </View>
+      <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
+    </Pressable>
   );
 }
 
@@ -182,6 +235,34 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 12,
+  },
+  noticeCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  noticeTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  noticeText: {
+    fontSize: 13,
+    color: '#6b7280',
+    marginTop: 2,
+  },
+  sectionBlock: {
+    marginBottom: 10,
+  },
+  sectionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2f9e44',
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   itemRow: {
     flexDirection: 'row',

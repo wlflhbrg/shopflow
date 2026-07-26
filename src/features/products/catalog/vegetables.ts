@@ -1,0 +1,68 @@
+import type { Product } from '@/src/features/products/product-types';
+
+export const vegetableProducts: Product[] = [
+  {
+    id: 'vegetable-tomato',
+    canonicalName: 'Tomate',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Tomate', 'Tomaten'],
+    searchTerms: ['tomate', 'tomaten'],
+    popularity: 92,
+  },
+  {
+    id: 'vegetable-cucumber',
+    canonicalName: 'Gurke',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Gurke', 'Gurken'],
+    searchTerms: ['gurke', 'gurken'],
+    popularity: 90,
+  },
+  {
+    id: 'vegetable-pepper',
+    canonicalName: 'Paprika',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Paprika'],
+    searchTerms: ['paprika'],
+    popularity: 82,
+  },
+  {
+    id: 'vegetable-broccoli',
+    canonicalName: 'Brokkoli',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Brokkoli'],
+    searchTerms: ['brokkoli'],
+    popularity: 78,
+  },
+  {
+    id: 'vegetable-carrot',
+    canonicalName: 'Karotte',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Karotte', 'Karotten', 'Möhren'],
+    searchTerms: ['karotte', 'karotten', 'möhren'],
+    popularity: 86,
+  },
+  {
+    id: 'vegetable-onion',
+    canonicalName: 'Zwiebel',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Zwiebel', 'Zwiebeln'],
+    searchTerms: ['zwiebel', 'zwiebeln'],
+    popularity: 80,
+  },
+  {
+    id: 'vegetable-potato',
+    canonicalName: 'Kartoffel',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Kartoffel', 'Kartoffeln'],
+    searchTerms: ['kartoffel', 'kartoffeln'],
+    popularity: 84,
+  },
+  {
+    id: 'vegetable-salad',
+    canonicalName: 'Salat',
+    categoryId: 'fruit-vegetables',
+    aliases: ['Salat'],
+    searchTerms: ['salat'],
+    popularity: 74,
+  },
+];
