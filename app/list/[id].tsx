@@ -1,15 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-    FlatList,
-    Pressable,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 
+import { ProductAutocomplete } from '@/src/features/products/components/product-autocomplete';
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
 import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
 import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-section-sorter';
@@ -77,16 +79,22 @@ export default function ListDetailScreen() {
           <Text style={styles.count}>{uncheckedCount} offen</Text>
         </View>
 
-        <View style={styles.inputRow}>
-          <TextInput
-            value={newItemName}
-            onChangeText={setNewItemName}
-            placeholder="Artikel hinzufügen"
-            placeholderTextColor="#8f9a96"
-            style={styles.input}
-            returnKeyType="done"
-            onSubmitEditing={handleAddItem}
-          />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={0}
+          style={styles.inputRow}>
+          <View style={styles.autocompleteWrapper}>
+            <ProductAutocomplete
+              value={newItemName}
+              onChangeText={setNewItemName}
+              onSelectProduct={(product) => {
+                addItem(list.id, product.canonicalName);
+                setNewItemName('');
+              }}
+              onSubmitFreeText={handleAddItem}
+              placeholder="Artikel hinzufügen"
+            />
+          </View>
           <Pressable
             onPress={handleAddItem}
             style={styles.addButton}
@@ -94,7 +102,7 @@ export default function ListDetailScreen() {
             accessibilityLabel="Artikel hinzufügen">
             <Text style={styles.addButtonText}>+</Text>
           </Pressable>
-        </View>
+        </KeyboardAvoidingView>
 
         {isReweList ? (
           <View style={styles.noticeCard}>
@@ -204,20 +212,13 @@ const styles = StyleSheet.create({
   },
   inputRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 12,
     gap: 10,
   },
-  input: {
+  autocompleteWrapper: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#111827',
+    minHeight: 46,
   },
   addButton: {
     width: 46,
