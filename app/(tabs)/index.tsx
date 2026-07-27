@@ -15,7 +15,7 @@ import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-co
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { lists, createList } = useShoppingLists();
+  const { lists, createList, canUndo, undoLastAction, lastUndoMessage, dismissUndoMessage } = useShoppingLists();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newListName, setNewListName] = useState('');
 
@@ -81,6 +81,21 @@ export default function HomeScreen() {
             }}
           />
         )}
+        {canUndo ? (
+          <View style={styles.undoBar}>
+            <Text style={styles.undoText}>{lastUndoMessage ?? 'Letzte Aktion'}</Text>
+            <Pressable
+              onPress={() => {
+                undoLastAction();
+                dismissUndoMessage();
+              }}
+              style={styles.undoButton}
+              accessibilityRole="button"
+              accessibilityLabel="Rückgängig machen">
+              <Text style={styles.undoButtonText}>Rückgängig</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
 
       <Modal visible={showCreateModal} transparent animationType="slide">
@@ -216,6 +231,34 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6b7280',
     textAlign: 'center',
+  },
+  undoBar: {
+    marginTop: 8,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  undoText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#111827',
+    fontWeight: '600',
+  },
+  undoButton: {
+    backgroundColor: '#2f9e44',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  undoButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
   },
   modalOverlay: {
     flex: 1,

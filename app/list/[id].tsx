@@ -15,16 +15,22 @@ import { ProductAutocomplete } from '@/src/features/products/components/product-
 import { ProductQuickAdd } from '@/src/features/products/components/product-quick-add';
 import { useProductHistory } from '@/src/features/products/history/use-product-history';
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
+import { ViewModeSwitch } from '@/src/features/shopping-lists/components/view-mode-switch';
+import type { ShoppingListViewMode } from '@/src/features/shopping-lists/view-mode/shopping-list-view-mode';
+import { ShoppingProgress } from '@/src/features/shopping-session/components/shopping-progress';
+import { ShoppingSectionView } from '@/src/features/shopping-session/components/shopping-section-view';
+import { useShoppingSession } from '@/src/features/shopping-session/use-shopping-session';
 import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
 import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-section-sorter';
 
 export default function ListDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { lists, addItem, toggleItem } = useShoppingLists();
+  const { lists, addItem, toggleItem, canUndo, undoLastAction, lastUndoMessage, dismissUndoMessage } = useShoppingLists();
   const { isHistoryHydrated, recentProducts, frequentProducts, recordProductUsage } = useProductHistory();
   const [newItemName, setNewItemName] = useState('');
   const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
+  const [viewMode, setViewMode] = useState<ShoppingListViewMode>('planning');
 
   const list = lists.find((currentList) => currentList.id === id);
   const uncheckedCount = list?.items.filter((item) => !item.checked).length ?? 0;
@@ -37,6 +43,11 @@ export default function ListDetailScreen() {
 
     return groupShoppingItemsByStoreSection(list.items, reweSachsenheim);
   }, [isReweList, list]);
+
+  const session = useShoppingSession(
+    groupedSections ?? [],
+    viewMode
+  );
 
   if (!list) {
     return (
@@ -102,78 +113,134 @@ export default function ListDetailScreen() {
           <Text style={styles.count}>{uncheckedCount} offen</Text>
         </View>
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={0}
-          style={styles.inputRow}>
-          <View style={styles.autocompleteWrapper}>
-            <ProductAutocomplete
-              value={newItemName}
-              onChangeText={setNewItemName}
-              onSelectProduct={handleSelectProduct}
-              onSubmitFreeText={handleAddItem}
-              placeholder="Artikel hinzufügen"
-            />
-          </View>
-          <Pressable
-            onPress={handleAddItem}
-            style={styles.addButton}
-            accessibilityRole="button"
-            accessibilityLabel="Artikel hinzufügen">
-            <Text style={styles.addButtonText}>+</Text>
-          </Pressable>
-        </KeyboardAvoidingView>
-
-        {!newItemName.trim() && !isHistoryHydrated ? null : (
-          <ProductQuickAdd
-            recentProducts={recentProducts}
-            frequentProducts={frequentProducts}
-            onSelectEntry={handleSelectQuickEntry}
-            loading={!isHistoryHydrated}
-          />
-        )}
-
         {isReweList ? (
-          <View style={styles.noticeCard}>
-            <Text style={styles.noticeTitle}>Vorläufige Sortierung für REWE Sachsenheim</Text>
-            <Text style={styles.noticeText}>
-              Die genaue Reihenfolge wird noch im Markt geprüft.
+          <ViewModeSwitch value={viewMode} onChange={setViewMode} />
+        ) : (
+          <View style={styles.unsupportedModeNotice}>
+            <Text style={styles.unsupportedModeText}>
+              Für diesen Markt ist noch kein Einkaufsmodus verfügbar.
             </Text>
           </View>
+        )}
+
+        {viewMode === 'shopping' && isReweList ? (
+          <>
+            <ShoppingProgress
+              completedItemCount={session.session.progress.completedItemCount}
+              totalItemCount={session.session.progress.totalItemCount}
+              remainingItemCount={session.session.progress.remainingItemCount}
+              percentage={session.session.progress.percentage}
+            />
+            <ShoppingSectionView
+              currentSection={session.session.currentSection}
+              status={session.status}
+              previousSection={session.session.previousSection}
+              nextSection={session.session.nextSection}
+              onPrevious={session.goToPreviousSection}
+              onNext={session.goToNextSection}
+              renderItem={(shoppingItem, index) => (
+                <ShoppingItemRow
+                  key={`${shoppingItem.id}-${index}`}
+                  item={shoppingItem}
+                  onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                />
+              )}
+            />
+          </>
         ) : null}
 
-        {isReweList && groupedSections ? (
-          <FlatList
-            data={groupedSections}
-            keyExtractor={({ section }) => section.id}
-            contentContainerStyle={styles.listContent}
-            renderItem={({ item }) => (
-              <View style={styles.sectionBlock}>
-                <Text style={styles.sectionTitle}>{item.section.name}</Text>
-                {item.items.map((shoppingItem) => (
-                  <ShoppingItemRow
-                    key={shoppingItem.id}
-                    item={shoppingItem}
-                    onToggle={() => toggleItem(list.id, shoppingItem.id)}
-                  />
-                ))}
+        {viewMode === 'planning' ? (
+          <>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              keyboardVerticalOffset={0}
+              style={styles.inputRow}>
+              <View style={styles.autocompleteWrapper}>
+                <ProductAutocomplete
+                  value={newItemName}
+                  onChangeText={setNewItemName}
+                  onSelectProduct={handleSelectProduct}
+                  onSubmitFreeText={handleAddItem}
+                  placeholder="Artikel hinzufügen"
+                />
               </View>
-            )}
-          />
-        ) : (
-          <FlatList
-            data={list.items}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
-            renderItem={({ item }) => (
-              <ShoppingItemRow
-                key={item.id}
-                item={item}
-                onToggle={() => toggleItem(list.id, item.id)}
+              <Pressable
+                onPress={handleAddItem}
+                style={styles.addButton}
+                accessibilityRole="button"
+                accessibilityLabel="Artikel hinzufügen">
+                <Text style={styles.addButtonText}>+</Text>
+              </Pressable>
+            </KeyboardAvoidingView>
+
+            {!newItemName.trim() && !isHistoryHydrated ? null : (
+              <ProductQuickAdd
+                recentProducts={recentProducts}
+                frequentProducts={frequentProducts}
+                onSelectEntry={handleSelectQuickEntry}
+                loading={!isHistoryHydrated}
               />
             )}
-          />
-        )}
+
+            {canUndo ? (
+              <View style={styles.undoBar}>
+                <Text style={styles.undoText}>{lastUndoMessage ?? 'Letzte Aktion'}</Text>
+                <Pressable
+                  onPress={() => {
+                    undoLastAction();
+                    dismissUndoMessage();
+                  }}
+                  style={styles.undoButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Rückgängig machen">
+                  <Text style={styles.undoButtonText}>Rückgängig</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            {isReweList ? (
+              <View style={styles.noticeCard}>
+                <Text style={styles.noticeTitle}>Vorläufige Sortierung für REWE Sachsenheim</Text>
+                <Text style={styles.noticeText}>
+                  Die genaue Reihenfolge wird noch im Markt geprüft.
+                </Text>
+              </View>
+            ) : null}
+
+            {isReweList && groupedSections ? (
+              <FlatList
+                data={groupedSections}
+                keyExtractor={({ section }) => section.id}
+                contentContainerStyle={styles.listContent}
+                renderItem={({ item }) => (
+                  <View style={styles.sectionBlock}>
+                    <Text style={styles.sectionTitle}>{item.section.name}</Text>
+                    {item.items.map((shoppingItem) => (
+                      <ShoppingItemRow
+                        key={shoppingItem.id}
+                        item={shoppingItem}
+                        onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                      />
+                    ))}
+                  </View>
+                )}
+              />
+            ) : (
+              <FlatList
+                data={list.items}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={styles.listContent}
+                renderItem={({ item }) => (
+                  <ShoppingItemRow
+                    key={item.id}
+                    item={item}
+                    onToggle={() => toggleItem(list.id, item.id)}
+                  />
+                )}
+              />
+            )}
+          </>
+        ) : null}
       </View>
     </SafeAreaView>
   );
@@ -223,6 +290,17 @@ const styles = StyleSheet.create({
   headerBlock: {
     marginBottom: 16,
   },
+  unsupportedModeNotice: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 12,
+  },
+  unsupportedModeText: {
+    fontSize: 13,
+    color: '#6b7280',
+  },
   title: {
     fontSize: 28,
     fontWeight: '700',
@@ -265,6 +343,34 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 12,
+  },
+  undoBar: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  undoText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  undoButton: {
+    backgroundColor: '#2f9e44',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  undoButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
   },
   noticeCard: {
     backgroundColor: '#ffffff',
