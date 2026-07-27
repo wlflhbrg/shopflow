@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 
 interface ShoppingProgressProps {
   completedItemCount: number;
@@ -9,6 +10,15 @@ interface ShoppingProgressProps {
 
 export function ShoppingProgress({ completedItemCount, totalItemCount, remainingItemCount, percentage }: ShoppingProgressProps) {
   const safePercentage = Math.min(100, Math.max(0, Math.round(percentage)));
+  const barWidth = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(barWidth, {
+      toValue: safePercentage,
+      duration: 250,
+      useNativeDriver: false,
+    }).start();
+  }, [barWidth, safePercentage]);
 
   return (
     <View style={styles.container} accessible accessibilityLabel="Fortschritt des Einkaufs">
@@ -17,7 +27,7 @@ export function ShoppingProgress({ completedItemCount, totalItemCount, remaining
         <Text style={styles.percentage}>{safePercentage}%</Text>
       </View>
       <View style={styles.barTrack}>
-        <View style={[styles.barFill, { width: `${safePercentage}%` }]} />
+        <Animated.View style={[styles.barFill, { width: barWidth.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }) }]} />
       </View>
       {remainingItemCount > 0 ? (
         <Text style={styles.helperText}>Noch {remainingItemCount} Artikel</Text>

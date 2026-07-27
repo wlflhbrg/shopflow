@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { ShoppingSessionSection, ShoppingSessionStatus } from '@/src/features/shopping-session/shopping-session-types';
 
@@ -21,6 +22,100 @@ export function ShoppingSectionView<TItem>({
   onNext,
   renderItem,
 }: ShoppingSectionViewProps<TItem>) {
+  const outgoingOpacity = useRef(new Animated.Value(1)).current;
+  const outgoingTranslateX = useRef(new Animated.Value(0)).current;
+  const incomingOpacity = useRef(new Animated.Value(1)).current;
+  const incomingTranslateX = useRef(new Animated.Value(0)).current;
+  const completedOpacity = useRef(new Animated.Value(0)).current;
+  const finishedOpacity = useRef(new Animated.Value(0)).current;
+  const previousSectionRef = useRef<ShoppingSessionSection<TItem> | null>(null);
+  const [transitioningSection, setTransitioningSection] = useState<ShoppingSessionSection<TItem> | null>(null);
+
+  useEffect(() => {
+    if (!currentSection) {
+      setTransitioningSection(null);
+      outgoingOpacity.setValue(1);
+      outgoingTranslateX.setValue(0);
+      incomingOpacity.setValue(1);
+      incomingTranslateX.setValue(0);
+      previousSectionRef.current = null;
+      return;
+    }
+
+    const previousSection = previousSectionRef.current;
+    if (previousSection && previousSection.sectionId !== currentSection.sectionId) {
+      setTransitioningSection(previousSection);
+      incomingOpacity.setValue(0);
+      incomingTranslateX.setValue(12);
+      Animated.parallel([
+        Animated.timing(outgoingOpacity, {
+          toValue: 0,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.timing(outgoingTranslateX, {
+          toValue: -12,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.timing(incomingOpacity, {
+          toValue: 1,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.timing(incomingTranslateX, {
+          toValue: 0,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setTransitioningSection(null);
+        outgoingOpacity.setValue(1);
+        outgoingTranslateX.setValue(0);
+      });
+    } else {
+      setTransitioningSection(null);
+      outgoingOpacity.setValue(1);
+      outgoingTranslateX.setValue(0);
+      incomingOpacity.setValue(1);
+      incomingTranslateX.setValue(0);
+    }
+
+    previousSectionRef.current = currentSection;
+  }, [currentSection, incomingOpacity, incomingTranslateX, outgoingOpacity, outgoingTranslateX]);
+
+  useEffect(() => {
+    if (status === 'sectionCompleted' || status === 'advancing') {
+      Animated.timing(completedOpacity, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.timing(completedOpacity, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [completedOpacity, status]);
+
+  useEffect(() => {
+    if (status === 'finished') {
+      Animated.timing(finishedOpacity, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.timing(finishedOpacity, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [finishedOpacity, status]);
+
   if (!currentSection) {
     return (
       <View style={styles.container}>
@@ -38,44 +133,101 @@ export function ShoppingSectionView<TItem>({
         </Text>
       </View>
 
-      {status === 'sectionCompleted' || status === 'advancing' ? (
-        <Text style={styles.completedText}>Bereich erledigt</Text>
-      ) : null}
+      <Animated.Text style={[styles.completedText, { opacity: completedOpacity }]}>Bereich erledigt</Animated.Text>
+      <Animated.Text style={[styles.completedText, { opacity: finishedOpacity }]}>Einkauf abgeschlossen</Animated.Text>
 
-      {status === 'finished' ? (
-        <Text style={styles.completedText}>Einkauf abgeschlossen</Text>
-      ) : null}
+      <View style={styles.cardSurface}>
+        {transitioningSection ? (
+          <Animated.View
+            style={[
+              styles.transitionCard,
+              {
+                opacity: outgoingOpacity,
+                transform: [{ translateX: outgoingTranslateX }],
+              },
+            ]}>
+            <Text style={styles.transitionTitle}>{transitioningSection.sectionName}</Text>
+            {transitioningSection.items.map((item, index) => renderItem(item, index))}
+          </Animated.View>
+        ) : null}
 
-      <View style={styles.itemsList}>
-        {currentSection.items.map((item, index) => renderItem(item, index))}
+        <Animated.View
+          style={[
+            styles.transitionCard,
+            {
+              opacity: incomingOpacity,
+              transform: [{ translateX: incomingTranslateX }],
+            },
+          ]}>
+          <Text style={styles.transitionTitle}>{currentSection.sectionName}</Text>
+          {currentSection.items.map((item, index) => renderItem(item, index))}
+        </Animated.View>
       </View>
 
       <View style={styles.navigationRow}>
         {previousSection ? (
-          <Pressable
+          <AnimatedNavButton
+            label="Zurück"
+            accessibilityLabel={`Zu vorheriger Sektion ${previousSection.sectionName}`}
             onPress={onPrevious}
-            style={styles.navButton}
-            accessibilityRole="button"
-            accessibilityLabel={`Zu vorheriger Sektion ${previousSection.sectionName}`}>
-            <Text style={styles.navButtonText}>Zurück</Text>
-          </Pressable>
+          />
         ) : (
           <View style={styles.navButtonDisabled} />
         )}
 
         {nextSection ? (
-          <Pressable
+          <AnimatedNavButton
+            label="Weiter"
+            accessibilityLabel={`Zu nächster Sektion ${nextSection.sectionName}`}
             onPress={onNext}
-            style={styles.navButton}
-            accessibilityRole="button"
-            accessibilityLabel={`Zu nächster Sektion ${nextSection.sectionName}`}>
-            <Text style={styles.navButtonText}>Weiter</Text>
-          </Pressable>
+          />
         ) : (
           <View style={styles.navButtonDisabled} />
         )}
       </View>
     </View>
+  );
+}
+
+function AnimatedNavButton({
+  label,
+  accessibilityLabel,
+  onPress,
+}: {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
+
+  const animateFeedback = (toValue: number) => {
+    Animated.parallel([
+      Animated.timing(scale, {
+        toValue,
+        duration: 80,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: toValue === 1 ? 1 : 0.9,
+        duration: 80,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  return (
+    <Animated.View style={[styles.navButtonWrapper, { opacity, transform: [{ scale }] }]}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => animateFeedback(0.97)}
+        onPressOut={() => animateFeedback(1)}
+        style={styles.navButton}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}>
+        <Text style={styles.navButtonText}>{label}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -109,6 +261,21 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     marginBottom: 10,
   },
+  cardSurface: {
+    position: 'relative',
+  },
+  transitionCard: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  },
+  transitionTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2f9e44',
+    marginBottom: 8,
+  },
   itemsList: {
     gap: 8,
   },
@@ -122,6 +289,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 12,
     gap: 10,
+  },
+  navButtonWrapper: {
+    flex: 1,
   },
   navButton: {
     flex: 1,

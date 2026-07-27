@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -253,15 +254,37 @@ function ShoppingItemRow({
   item: { id: string; name: string; checked: boolean };
   onToggle: () => void;
 }) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const animateCheckbox = () => {
+    if (item.checked) {
+      Animated.sequence([
+        Animated.timing(scale, {
+          toValue: 1.08,
+          duration: 80,
+          useNativeDriver: true,
+        }),
+        Animated.timing(scale, {
+          toValue: 1,
+          duration: 40,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  };
+
   return (
     <Pressable
-      onPress={onToggle}
+      onPress={() => {
+        onToggle();
+        animateCheckbox();
+      }}
       style={styles.itemRow}
       accessibilityRole="checkbox"
       accessibilityLabel={`Markiere ${item.name}`}>
-      <View style={[styles.checkbox, item.checked && styles.checkboxChecked]}>
+      <Animated.View style={[styles.checkbox, item.checked && styles.checkboxChecked, { transform: [{ scale }] }]}> 
         {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
-      </View>
+      </Animated.View>
       <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
     </Pressable>
   );
