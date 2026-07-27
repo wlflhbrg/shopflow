@@ -22,67 +22,65 @@ export function ShoppingSectionView<TItem>({
   onNext,
   renderItem,
 }: ShoppingSectionViewProps<TItem>) {
-  const outgoingOpacity = useRef(new Animated.Value(1)).current;
-  const outgoingTranslateX = useRef(new Animated.Value(0)).current;
-  const incomingOpacity = useRef(new Animated.Value(1)).current;
-  const incomingTranslateX = useRef(new Animated.Value(0)).current;
+  const animatedOpacity = useRef(new Animated.Value(1)).current;
+  const animatedTranslateX = useRef(new Animated.Value(0)).current;
   const completedOpacity = useRef(new Animated.Value(0)).current;
   const finishedOpacity = useRef(new Animated.Value(0)).current;
-  const previousSectionRef = useRef<ShoppingSessionSection<TItem> | null>(null);
-  const [transitioningSection, setTransitioningSection] = useState<ShoppingSessionSection<TItem> | null>(null);
+  const [displayedSection, setDisplayedSection] = useState<ShoppingSessionSection<TItem> | null>(currentSection);
+  const [transitionPhase, setTransitionPhase] = useState<'idle' | 'out' | 'in'>('idle');
+  const previousSectionIdRef = useRef<string | null>(currentSection?.sectionId ?? null);
 
   useEffect(() => {
     if (!currentSection) {
-      setTransitioningSection(null);
-      outgoingOpacity.setValue(1);
-      outgoingTranslateX.setValue(0);
-      incomingOpacity.setValue(1);
-      incomingTranslateX.setValue(0);
-      previousSectionRef.current = null;
+      setDisplayedSection(null);
+      setTransitionPhase('idle');
+      animatedOpacity.setValue(1);
+      animatedTranslateX.setValue(0);
+      previousSectionIdRef.current = null;
       return;
     }
 
-    const previousSection = previousSectionRef.current;
-    if (previousSection && previousSection.sectionId !== currentSection.sectionId) {
-      setTransitioningSection(previousSection);
-      incomingOpacity.setValue(0);
-      incomingTranslateX.setValue(12);
+    if (previousSectionIdRef.current === currentSection.sectionId) {
+      setDisplayedSection(currentSection);
+      setTransitionPhase('idle');
+      animatedOpacity.setValue(1);
+      animatedTranslateX.setValue(0);
+      return;
+    }
+
+    setTransitionPhase('out');
+    animatedOpacity.setValue(1);
+    animatedTranslateX.setValue(0);
+
+    Animated.timing(animatedOpacity, {
+      toValue: 0,
+      duration: 220,
+      useNativeDriver: true,
+    }).start(() => {
+      setDisplayedSection(currentSection);
+      animatedOpacity.setValue(0);
+      animatedTranslateX.setValue(12);
+      setTransitionPhase('in');
       Animated.parallel([
-        Animated.timing(outgoingOpacity, {
-          toValue: 0,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.timing(outgoingTranslateX, {
-          toValue: -12,
-          duration: 220,
-          useNativeDriver: true,
-        }),
-        Animated.timing(incomingOpacity, {
+        Animated.timing(animatedOpacity, {
           toValue: 1,
           duration: 220,
           useNativeDriver: true,
         }),
-        Animated.timing(incomingTranslateX, {
+        Animated.timing(animatedTranslateX, {
           toValue: 0,
           duration: 220,
           useNativeDriver: true,
         }),
       ]).start(() => {
-        setTransitioningSection(null);
-        outgoingOpacity.setValue(1);
-        outgoingTranslateX.setValue(0);
+        setTransitionPhase('idle');
+        animatedOpacity.setValue(1);
+        animatedTranslateX.setValue(0);
       });
-    } else {
-      setTransitioningSection(null);
-      outgoingOpacity.setValue(1);
-      outgoingTranslateX.setValue(0);
-      incomingOpacity.setValue(1);
-      incomingTranslateX.setValue(0);
-    }
+    });
 
-    previousSectionRef.current = currentSection;
-  }, [currentSection, incomingOpacity, incomingTranslateX, outgoingOpacity, outgoingTranslateX]);
+    previousSectionIdRef.current = currentSection.sectionId;
+  }, [currentSection, animatedOpacity, animatedTranslateX]);
 
   useEffect(() => {
     if (status === 'sectionCompleted' || status === 'advancing') {
@@ -137,31 +135,20 @@ export function ShoppingSectionView<TItem>({
       <Animated.Text style={[styles.completedText, { opacity: finishedOpacity }]}>Einkauf abgeschlossen</Animated.Text>
 
       <View style={styles.cardSurface}>
-        {transitioningSection ? (
+        {displayedSection ? (
           <Animated.View
             style={[
               styles.transitionCard,
-              {
-                opacity: outgoingOpacity,
-                transform: [{ translateX: outgoingTranslateX }],
-              },
+              transitionPhase === 'idle'
+                ? { opacity: 1, transform: [{ translateX: 0 }] }
+                : {
+                    opacity: animatedOpacity,
+                    transform: [{ translateX: animatedTranslateX }],
+                  },
             ]}>
-            <Text style={styles.transitionTitle}>{transitioningSection.sectionName}</Text>
-            {transitioningSection.items.map((item, index) => renderItem(item, index))}
+            {displayedSection.items.map((item, index) => renderItem(item, index))}
           </Animated.View>
         ) : null}
-
-        <Animated.View
-          style={[
-            styles.transitionCard,
-            {
-              opacity: incomingOpacity,
-              transform: [{ translateX: incomingTranslateX }],
-            },
-          ]}>
-          <Text style={styles.transitionTitle}>{currentSection.sectionName}</Text>
-          {currentSection.items.map((item, index) => renderItem(item, index))}
-        </Animated.View>
       </View>
 
       <View style={styles.navigationRow}>
@@ -262,19 +249,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   cardSurface: {
-    position: 'relative',
+    width: '100%',
   },
   transitionCard: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-  },
-  transitionTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#2f9e44',
-    marginBottom: 8,
+    width: '100%',
   },
   itemsList: {
     gap: 8,
