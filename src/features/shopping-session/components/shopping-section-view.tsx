@@ -152,25 +152,19 @@ export function ShoppingSectionView<TItem>({
       </View>
 
       <View style={styles.navigationRow}>
-        {previousSection ? (
-          <AnimatedNavButton
-            label="Zurück"
-            accessibilityLabel={`Zu vorheriger Sektion ${previousSection.sectionName}`}
-            onPress={onPrevious}
-          />
-        ) : (
-          <View style={styles.navButtonDisabled} />
-        )}
+        <AnimatedNavButton
+          label="Zurück"
+          accessibilityLabel={`Zu vorheriger Sektion ${previousSection?.sectionName ?? 'keine vorherige Sektion'}`}
+          onPress={onPrevious}
+          disabled={!previousSection}
+        />
 
-        {nextSection ? (
-          <AnimatedNavButton
-            label="Weiter"
-            accessibilityLabel={`Zu nächster Sektion ${nextSection.sectionName}`}
-            onPress={onNext}
-          />
-        ) : (
-          <View style={styles.navButtonDisabled} />
-        )}
+        <AnimatedNavButton
+          label="Weiter"
+          accessibilityLabel={`Zu nächster Sektion ${nextSection?.sectionName ?? 'keine nächste Sektion'}`}
+          onPress={onNext}
+          disabled={!nextSection}
+        />
       </View>
     </View>
   );
@@ -180,39 +174,35 @@ function AnimatedNavButton({
   label,
   accessibilityLabel,
   onPress,
+  disabled = false,
 }: {
   label: string;
   accessibilityLabel: string;
   onPress: () => void;
+  disabled?: boolean;
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const opacity = useRef(new Animated.Value(1)).current;
+  const pressScale = useRef(new Animated.Value(1)).current;
 
   const animateFeedback = (toValue: number) => {
-    Animated.parallel([
-      Animated.timing(scale, {
-        toValue,
-        duration: 80,
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: toValue === 1 ? 1 : 0.9,
-        duration: 80,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    Animated.timing(pressScale, {
+      toValue,
+      duration: 80,
+      useNativeDriver: true,
+    }).start();
   };
 
   return (
-    <Animated.View style={[styles.navButtonWrapper, { opacity, transform: [{ scale }] }]}>
+    <Animated.View style={[styles.navigationButtonWrapper, { transform: [{ scale: pressScale }] }]}>
       <Pressable
-        onPress={onPress}
-        onPressIn={() => animateFeedback(0.97)}
-        onPressOut={() => animateFeedback(1)}
-        style={styles.navButton}
+        onPress={disabled ? undefined : onPress}
+        onPressIn={disabled ? undefined : () => animateFeedback(0.97)}
+        onPressOut={disabled ? undefined : () => animateFeedback(1)}
+        disabled={disabled}
+        style={[styles.navigationButton, disabled && styles.navigationButtonDisabled]}
         accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}>
-        <Text style={styles.navButtonText}>{label}</Text>
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled }}>
+        <Text style={[styles.navigationButtonText, disabled && styles.navigationButtonTextDisabled]}>{label}</Text>
       </Pressable>
     </Animated.View>
   );
@@ -268,23 +258,31 @@ const styles = StyleSheet.create({
     marginTop: 12,
     gap: 10,
   },
-  navButtonWrapper: {
+  navigationButtonWrapper: {
     flex: 1,
+    minHeight: 48,
   },
-  navButton: {
+  navigationButton: {
     flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 48,
     backgroundColor: '#2f9e44',
     borderRadius: 999,
-    paddingVertical: 10,
-    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
-  navButtonText: {
+  navigationButtonDisabled: {
+    backgroundColor: '#e5e7eb',
+  },
+  navigationButtonText: {
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
+    opacity: 1,
   },
-  navButtonDisabled: {
-    flex: 1,
-    height: 42,
+  navigationButtonTextDisabled: {
+    color: '#4b5563',
+    opacity: 1,
   },
 });
