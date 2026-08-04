@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   FlatList,
   KeyboardAvoidingView,
@@ -27,7 +28,18 @@ import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-se
 export default function ListDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { lists, addItem, toggleItem, canUndo, undoLastAction, lastUndoMessage, dismissUndoMessage } = useShoppingLists();
+  const {
+    lists,
+    isHydrated,
+    storageError,
+    retryHydration,
+    addItem,
+    toggleItem,
+    canUndo,
+    undoLastAction,
+    lastUndoMessage,
+    dismissUndoMessage,
+  } = useShoppingLists();
   const { isHistoryHydrated, recentProducts, frequentProducts, recordProductUsage } = useProductHistory();
   const [newItemName, setNewItemName] = useState('');
   const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
@@ -49,6 +61,32 @@ export default function ListDetailScreen() {
     groupedSections ?? [],
     viewMode
   );
+
+  if (!isHydrated) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={[styles.container, styles.centeredContainer]}>
+          {storageError ? (
+            <>
+              <Text style={styles.notFoundTitle}>{storageError}</Text>
+              <Pressable
+                onPress={retryHydration}
+                style={styles.backButton}
+                accessibilityRole="button"
+                accessibilityLabel="Erneut versuchen">
+                <Text style={styles.backButtonText}>Erneut versuchen</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <ActivityIndicator color="#2f9e44" size="large" />
+              <Text style={styles.loadingText}>Einkaufsliste wird geladen …</Text>
+            </>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!list) {
     return (
@@ -113,6 +151,12 @@ export default function ListDetailScreen() {
           <Text style={styles.storeName}>{list.storeName}</Text>
           <Text style={styles.count}>{uncheckedCount} offen</Text>
         </View>
+
+        {storageError ? (
+          <View style={styles.storageWarning} accessibilityRole="alert">
+            <Text style={styles.storageWarningText}>{storageError}</Text>
+          </View>
+        ) : null}
 
         {isReweList ? (
           <ViewModeSwitch value={viewMode} onChange={setViewMode} />
@@ -301,6 +345,28 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 24,
     backgroundColor: '#f3f4f6',
+  },
+  centeredContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  storageWarning: {
+    backgroundColor: '#fff7ed',
+    borderColor: '#fdba74',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  storageWarningText: {
+    color: '#9a3412',
+    fontSize: 13,
   },
   backLink: {
     marginBottom: 12,

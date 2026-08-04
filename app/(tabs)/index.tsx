@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Modal,
   Pressable,
@@ -15,7 +16,17 @@ import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-co
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { lists, createList, canUndo, undoLastAction, lastUndoMessage, dismissUndoMessage } = useShoppingLists();
+  const {
+    lists,
+    isHydrated,
+    storageError,
+    retryHydration,
+    createList,
+    canUndo,
+    undoLastAction,
+    lastUndoMessage,
+    dismissUndoMessage,
+  } = useShoppingLists();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newListName, setNewListName] = useState('');
 
@@ -39,63 +50,94 @@ export default function HomeScreen() {
           <Text style={styles.subtitle}>Deine Einkaufslisten</Text>
         </View>
 
-        <Pressable
-          onPress={() => setShowCreateModal(true)}
-          style={styles.createButton}
-          accessibilityRole="button"
-          accessibilityLabel="Neue Liste">
-          <Text style={styles.createButtonText}>Neue Liste</Text>
-        </Pressable>
-
-        {lists.length === 0 ? (
-          <View style={styles.emptyStateCard}>
-            <Text style={styles.emptyStateTitle}>Noch keine Listen vorhanden</Text>
-            <Text style={styles.emptyStateText}>
-              Erstelle deine erste Einkaufsliste, um loszulegen.
-            </Text>
+        {!isHydrated ? (
+          <View style={styles.storageStateCard}>
+            {storageError ? (
+              <>
+                <Text style={styles.storageStateTitle}>Listen konnten nicht geladen werden</Text>
+                <Text style={styles.storageStateText}>{storageError}</Text>
+                <Pressable
+                  onPress={retryHydration}
+                  style={styles.retryButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Erneut versuchen">
+                  <Text style={styles.retryButtonText}>Erneut versuchen</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <ActivityIndicator color="#2f9e44" size="large" />
+                <Text style={styles.storageStateText}>Einkaufslisten werden geladen …</Text>
+              </>
+            )}
           </View>
         ) : (
-          <FlatList
-            data={lists}
-            keyExtractor={(list) => list.id}
-            contentContainerStyle={styles.listContent}
-            renderItem={({ item }) => {
-              const uncheckedCount = item.items.filter((shoppingItem) => !shoppingItem.checked).length;
+          <>
+            {storageError ? (
+              <View style={styles.storageWarning} accessibilityRole="alert">
+                <Text style={styles.storageWarningText}>{storageError}</Text>
+              </View>
+            ) : null}
 
-              return (
-                <Pressable
-                  onPress={() => router.push(`/list/${item.id}` as never)}
-                  style={styles.listCard}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Öffne Liste ${item.title}`}>
-                  <View style={styles.cardHeader}>
-                    <Text style={styles.listTitle}>{item.title}</Text>
-                    <Text style={styles.listMeta}>{uncheckedCount} offen</Text>
-                  </View>
-                  <Text style={styles.storeName}>{item.storeName}</Text>
-                  <Text style={styles.itemSummary}>
-                    {item.items.length} Artikel · {uncheckedCount} offen
-                  </Text>
-                </Pressable>
-              );
-            }}
-          />
-        )}
-        {canUndo ? (
-          <View style={styles.undoBar}>
-            <Text style={styles.undoText}>{lastUndoMessage ?? 'Letzte Aktion'}</Text>
             <Pressable
-              onPress={() => {
-                undoLastAction();
-                dismissUndoMessage();
-              }}
-              style={styles.undoButton}
+              onPress={() => setShowCreateModal(true)}
+              style={styles.createButton}
               accessibilityRole="button"
-              accessibilityLabel="Rückgängig machen">
-              <Text style={styles.undoButtonText}>Rückgängig</Text>
+              accessibilityLabel="Neue Liste">
+              <Text style={styles.createButtonText}>Neue Liste</Text>
             </Pressable>
-          </View>
-        ) : null}
+
+            {lists.length === 0 ? (
+              <View style={styles.emptyStateCard}>
+                <Text style={styles.emptyStateTitle}>Noch keine Listen vorhanden</Text>
+                <Text style={styles.emptyStateText}>
+                  Erstelle deine erste Einkaufsliste, um loszulegen.
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={lists}
+                keyExtractor={(list) => list.id}
+                contentContainerStyle={styles.listContent}
+                renderItem={({ item }) => {
+                  const uncheckedCount = item.items.filter((shoppingItem) => !shoppingItem.checked).length;
+
+                  return (
+                    <Pressable
+                      onPress={() => router.push(`/list/${item.id}` as never)}
+                      style={styles.listCard}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Öffne Liste ${item.title}`}>
+                      <View style={styles.cardHeader}>
+                        <Text style={styles.listTitle}>{item.title}</Text>
+                        <Text style={styles.listMeta}>{uncheckedCount} offen</Text>
+                      </View>
+                      <Text style={styles.storeName}>{item.storeName}</Text>
+                      <Text style={styles.itemSummary}>
+                        {item.items.length} Artikel · {uncheckedCount} offen
+                      </Text>
+                    </Pressable>
+                  );
+                }}
+              />
+            )}
+            {canUndo ? (
+              <View style={styles.undoBar}>
+                <Text style={styles.undoText}>{lastUndoMessage ?? 'Letzte Aktion'}</Text>
+                <Pressable
+                  onPress={() => {
+                    undoLastAction();
+                    dismissUndoMessage();
+                  }}
+                  style={styles.undoButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Rückgängig machen">
+                  <Text style={styles.undoButtonText}>Rückgängig</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </>
+        )}
       </View>
 
       <Modal visible={showCreateModal} transparent animationType="slide">
@@ -173,6 +215,49 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 16,
     fontWeight: '700',
+  },
+  storageStateCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 28,
+    alignItems: 'center',
+    gap: 12,
+  },
+  storageStateTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#111827',
+    textAlign: 'center',
+  },
+  storageStateText: {
+    fontSize: 14,
+    color: '#6b7280',
+    textAlign: 'center',
+  },
+  retryButton: {
+    backgroundColor: '#2f9e44',
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  retryButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  storageWarning: {
+    backgroundColor: '#fff7ed',
+    borderColor: '#fdba74',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  storageWarningText: {
+    color: '#9a3412',
+    fontSize: 13,
   },
   listContent: {
     paddingBottom: 12,

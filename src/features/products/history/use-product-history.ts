@@ -93,7 +93,7 @@ export function useProductHistory(): UseProductHistoryResult {
   }, []);
 
   const recentProducts = useMemo(
-    () => entries.sort((left, right) => right.lastUsedAt.localeCompare(left.lastUsedAt)).slice(0, MAX_RECENT_PRODUCTS),
+    () => [...entries].sort((left, right) => right.lastUsedAt.localeCompare(left.lastUsedAt)).slice(0, MAX_RECENT_PRODUCTS),
     [entries]
   );
 
