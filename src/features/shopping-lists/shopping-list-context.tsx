@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 
 import { UndoSnackbar } from '@/src/features/shopping-lists/components/undo-snackbar';
 import { AsyncStorageShoppingListRepository } from '@/src/features/shopping-lists/async-storage-shopping-list-repository';
+import { deleteShoppingItem } from '@/src/features/shopping-lists/shopping-list-operations';
 import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListUndoAction } from '@/src/features/shopping-lists/undo/shopping-list-undo-types';
 
@@ -16,6 +17,7 @@ type ShoppingListsContextValue = {
   deleteList: (listId: string) => void;
   addItem: (listId: string, name: string) => void;
   toggleItem: (listId: string, itemId: string) => void;
+  deleteItem: (listId: string, itemId: string) => void;
   canUndo: boolean;
   undoLastAction: () => void;
   lastUndoMessage: string | null;
@@ -239,6 +241,27 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
     });
   };
 
+  const deleteItem = (listId: string, itemId: string) => {
+    setLists((currentLists) => {
+      const result = deleteShoppingItem(currentLists, listId, itemId);
+
+      if (!result) {
+        return currentLists;
+      }
+
+      appendUndoAction(
+        {
+          type: 'item-deleted',
+          listId,
+          item: result.deletedItem,
+          previousIndex: result.previousIndex,
+        },
+        'Artikel gelöscht'
+      );
+      return result.lists;
+    });
+  };
+
   const undoLastAction = () => {
     setUndoStack((currentStack) => {
       const [lastAction, ...rest] = currentStack.slice().reverse();
@@ -327,6 +350,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
           deleteList,
           addItem,
           toggleItem,
+          deleteItem,
           canUndo: undoStack.length > 0,
           undoLastAction,
           lastUndoMessage,
