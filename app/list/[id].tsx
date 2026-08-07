@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Animated,
   FlatList,
   KeyboardAvoidingView,
@@ -27,7 +29,20 @@ import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-se
 export default function ListDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { lists, addItem, toggleItem, canUndo, undoLastAction, lastUndoMessage, dismissUndoMessage } = useShoppingLists();
+  const {
+    lists,
+    isHydrated,
+    storageError,
+    retryHydration,
+    addItem,
+    toggleItem,
+    deleteItem,
+    deleteList,
+    canUndo,
+    undoLastAction,
+    lastUndoMessage,
+    dismissUndoMessage,
+  } = useShoppingLists();
   const { isHistoryHydrated, recentProducts, frequentProducts, recordProductUsage } = useProductHistory();
   const [newItemName, setNewItemName] = useState('');
   const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
@@ -49,6 +64,32 @@ export default function ListDetailScreen() {
     groupedSections ?? [],
     viewMode
   );
+
+  if (!isHydrated) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={[styles.container, styles.centeredContainer]}>
+          {storageError ? (
+            <>
+              <Text style={styles.notFoundTitle}>{storageError}</Text>
+              <Pressable
+                onPress={retryHydration}
+                style={styles.backButton}
+                accessibilityRole="button"
+                accessibilityLabel="Erneut versuchen">
+                <Text style={styles.backButtonText}>Erneut versuchen</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <ActivityIndicator color="#2f9e44" size="large" />
+              <Text style={styles.loadingText}>Einkaufsliste wird geladen …</Text>
+            </>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!list) {
     return (
@@ -97,6 +138,24 @@ export default function ListDetailScreen() {
     setNewItemName('');
   };
 
+  const handleDeleteList = () => {
+    Alert.alert(
+      'Liste löschen?',
+      `„${list.title}“ und alle enthaltenen Artikel werden gelöscht.`,
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Liste löschen',
+          style: 'destructive',
+          onPress: () => {
+            deleteList(list.id);
+            router.replace('/' as never);
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
@@ -109,10 +168,27 @@ export default function ListDetailScreen() {
         </Pressable>
 
         <View style={styles.headerBlock}>
-          <Text style={styles.title}>{list.title}</Text>
-          <Text style={styles.storeName}>{list.storeName}</Text>
-          <Text style={styles.count}>{uncheckedCount} offen</Text>
+          <View style={styles.titleRow}>
+            <View style={styles.titleTextBlock}>
+              <Text style={styles.title}>{list.title}</Text>
+              <Text style={styles.storeName}>{list.storeName}</Text>
+              <Text style={styles.count}>{uncheckedCount} offen</Text>
+            </View>
+            <Pressable
+              onPress={handleDeleteList}
+              style={({ pressed }) => [styles.deleteListButton, pressed && styles.deleteButtonPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Liste ${list.title} löschen`}>
+              <Text style={styles.deleteListButtonText}>Liste löschen</Text>
+            </Pressable>
+          </View>
         </View>
+
+        {storageError ? (
+          <View style={styles.storageWarning} accessibilityRole="alert">
+            <Text style={styles.storageWarningText}>{storageError}</Text>
+          </View>
+        ) : null}
 
         {isReweList ? (
           <ViewModeSwitch value={viewMode} onChange={setViewMode} />
@@ -144,6 +220,7 @@ export default function ListDetailScreen() {
                   key={`${shoppingItem.id}-${index}`}
                   item={shoppingItem}
                   onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                  onDelete={() => deleteItem(list.id, shoppingItem.id)}
                 />
               )}
             />
@@ -221,6 +298,7 @@ export default function ListDetailScreen() {
                         key={shoppingItem.id}
                         item={shoppingItem}
                         onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                        onDelete={() => deleteItem(list.id, shoppingItem.id)}
                       />
                     ))}
                   </View>
@@ -236,6 +314,7 @@ export default function ListDetailScreen() {
                     key={item.id}
                     item={item}
                     onToggle={() => toggleItem(list.id, item.id)}
+                    onDelete={() => deleteItem(list.id, item.id)}
                   />
                 )}
               />
@@ -250,9 +329,11 @@ export default function ListDetailScreen() {
 function ShoppingItemRow({
   item,
   onToggle,
+  onDelete,
 }: {
   item: { id: string; name: string; checked: boolean };
   onToggle: () => void;
+  onDelete: () => void;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -274,19 +355,35 @@ function ShoppingItemRow({
   };
 
   return (
-    <Pressable
-      onPress={() => {
-        onToggle();
-        animateCheckbox();
-      }}
-      style={styles.itemRow}
-      accessibilityRole="checkbox"
-      accessibilityLabel={`Markiere ${item.name}`}>
-      <Animated.View style={[styles.checkbox, item.checked && styles.checkboxChecked, { transform: [{ scale }] }]}> 
-        {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
-      </Animated.View>
-      <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
-    </Pressable>
+    <View style={styles.itemRow}>
+      <Pressable
+        onPress={() => {
+          onToggle();
+          animateCheckbox();
+        }}
+        style={styles.itemToggle}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: item.checked }}
+        accessibilityLabel={`${item.name} ${item.checked ? 'wieder öffnen' : 'abhaken'}`}>
+        <Animated.View
+          style={[
+            styles.checkbox,
+            item.checked && styles.checkboxChecked,
+            { transform: [{ scale }] },
+          ]}>
+          {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
+        </Animated.View>
+        <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
+      </Pressable>
+      <Pressable
+        onPress={onDelete}
+        hitSlop={8}
+        style={({ pressed }) => [styles.deleteItemButton, pressed && styles.deleteButtonPressed]}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name} löschen`}>
+        <Text style={styles.deleteItemButtonText}>Löschen</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -302,6 +399,28 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     backgroundColor: '#f3f4f6',
   },
+  centeredContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  storageWarning: {
+    backgroundColor: '#fff7ed',
+    borderColor: '#fdba74',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  storageWarningText: {
+    color: '#9a3412',
+    fontSize: 13,
+  },
   backLink: {
     marginBottom: 12,
   },
@@ -312,6 +431,30 @@ const styles = StyleSheet.create({
   },
   headerBlock: {
     marginBottom: 16,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  titleTextBlock: {
+    flex: 1,
+  },
+  deleteListButton: {
+    borderWidth: 1,
+    borderColor: '#ef4444',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  deleteListButtonText: {
+    color: '#dc2626',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  deleteButtonPressed: {
+    opacity: 0.55,
   },
   unsupportedModeNotice: {
     backgroundColor: '#ffffff',
@@ -432,6 +575,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginBottom: 8,
   },
+  itemToggle: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 24,
+  },
   checkbox: {
     width: 22,
     height: 22,
@@ -459,6 +608,17 @@ const styles = StyleSheet.create({
   itemTextChecked: {
     color: '#9ca3af',
     textDecorationLine: 'line-through',
+  },
+  deleteItemButton: {
+    marginLeft: 10,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  deleteItemButtonText: {
+    color: '#dc2626',
+    fontSize: 13,
+    fontWeight: '700',
   },
   notFoundTitle: {
     fontSize: 20,

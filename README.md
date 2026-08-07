@@ -1,8 +1,12 @@
-# Welcome to your Expo app 👋
+# ShopFlow
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+ShopFlow is a German-language shopping-list app with store-specific sorting and a guided shopping mode. The first reference store is REWE Sachsenheim.
+
+See [PROJECT_GOALS.md](./PROJECT_GOALS.md) for the current product vision, verified implementation status, and roadmap.
 
 ## Get started
+
+This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
 1. Install dependencies
 
@@ -15,6 +19,14 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    ```bash
    npx expo start
    ```
+
+## Quality checks
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
 
 In the output, you'll find options to open the app in a
 

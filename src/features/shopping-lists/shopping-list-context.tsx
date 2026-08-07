@@ -1,28 +1,23 @@
-import React, { createContext, useContext, useState } from 'react';
+import * as Crypto from 'expo-crypto';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 import { UndoSnackbar } from '@/src/features/shopping-lists/components/undo-snackbar';
+import { AsyncStorageShoppingListRepository } from '@/src/features/shopping-lists/async-storage-shopping-list-repository';
+import { deleteShoppingItem } from '@/src/features/shopping-lists/shopping-list-operations';
+import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListUndoAction } from '@/src/features/shopping-lists/undo/shopping-list-undo-types';
-
-export type ShoppingItem = {
-  id: string;
-  name: string;
-  checked: boolean;
-};
-
-export type ShoppingList = {
-  id: string;
-  title: string;
-  storeName: string;
-  items: ShoppingItem[];
-};
 
 type ShoppingListsContextValue = {
   lists: ShoppingList[];
+  isHydrated: boolean;
+  storageError: string | null;
+  retryHydration: () => void;
   createList: (title: string) => void;
   renameList: (listId: string, title: string) => void;
   deleteList: (listId: string) => void;
   addItem: (listId: string, name: string) => void;
   toggleItem: (listId: string, itemId: string) => void;
+  deleteItem: (listId: string, itemId: string) => void;
   canUndo: boolean;
   undoLastAction: () => void;
   lastUndoMessage: string | null;
@@ -53,12 +48,83 @@ const initialLists: ShoppingList[] = [
 ];
 
 const ShoppingListsContext = createContext<ShoppingListsContextValue | undefined>(undefined);
+const repository = new AsyncStorageShoppingListRepository();
 
 export function ShoppingListProvider({ children }: { children: React.ReactNode }) {
-  const [lists, setLists] = useState<ShoppingList[]>(initialLists);
+  const [lists, setLists] = useState<ShoppingList[]>([]);
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [hydrationAttempt, setHydrationAttempt] = useState(0);
   const [undoStack, setUndoStack] = useState<ShoppingListUndoAction[]>([]);
   const [lastUndoMessage, setLastUndoMessage] = useState<string | null>(null);
   const [undoSnackbarVisible, setUndoSnackbarVisible] = useState(false);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const hydrateLists = async () => {
+      setStorageError(null);
+
+      try {
+        const storedLists = await repository.loadLists();
+
+        if (!isCancelled) {
+          setLists(storedLists ?? initialLists);
+          setIsHydrated(true);
+        }
+      } catch (error) {
+        console.error('[shopping-lists] failed to load lists', error);
+
+        if (!isCancelled) {
+          setStorageError('Die gespeicherten Listen konnten nicht geladen werden.');
+          setIsHydrated(false);
+        }
+      }
+    };
+
+    void hydrateLists();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [hydrationAttempt]);
+
+  useEffect(() => {
+    if (!isHydrated) {
+      return;
+    }
+
+    let isCurrentSave = true;
+
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => undefined)
+      .then(() => repository.saveLists(lists))
+      .then(() => {
+        if (isCurrentSave) {
+          setStorageError(null);
+        }
+      })
+      .catch((error) => {
+        console.error('[shopping-lists] failed to save lists', error);
+
+        if (isCurrentSave) {
+          setStorageError('Die letzte Änderung konnte nicht dauerhaft gespeichert werden.');
+        }
+      });
+
+    return () => {
+      isCurrentSave = false;
+    };
+  }, [isHydrated, lists]);
+
+  const retryHydration = useCallback(() => {
+    if (isHydrated) {
+      return;
+    }
+
+    setHydrationAttempt((currentAttempt) => currentAttempt + 1);
+  }, [isHydrated]);
 
   const appendUndoAction = (action: ShoppingListUndoAction, message: string) => {
     setUndoStack((currentStack) => {
@@ -77,7 +143,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
     }
 
     const newList: ShoppingList = {
-      id: `list-${Date.now()}`,
+      id: `list-${Crypto.randomUUID()}`,
       title: trimmedTitle,
       storeName: 'Noch kein Markt ausgewählt',
       items: [],
@@ -132,7 +198,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
       return;
     }
 
-    const itemId = `item-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const itemId = `item-${Crypto.randomUUID()}`;
 
     setLists((currentLists) => {
       const nextLists = currentLists.map((list) =>
@@ -172,6 +238,27 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
         targetItem.checked ? 'Artikel wieder geöffnet' : 'Artikel abgehakt'
       );
       return nextLists;
+    });
+  };
+
+  const deleteItem = (listId: string, itemId: string) => {
+    setLists((currentLists) => {
+      const result = deleteShoppingItem(currentLists, listId, itemId);
+
+      if (!result) {
+        return currentLists;
+      }
+
+      appendUndoAction(
+        {
+          type: 'item-deleted',
+          listId,
+          item: result.deletedItem,
+          previousIndex: result.previousIndex,
+        },
+        'Artikel gelöscht'
+      );
+      return result.lists;
     });
   };
 
@@ -255,11 +342,15 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
       <ShoppingListsContext.Provider
         value={{
           lists,
+          isHydrated,
+          storageError,
+          retryHydration,
           createList,
           renameList,
           deleteList,
           addItem,
           toggleItem,
+          deleteItem,
           canUndo: undoStack.length > 0,
           undoLastAction,
           lastUndoMessage,

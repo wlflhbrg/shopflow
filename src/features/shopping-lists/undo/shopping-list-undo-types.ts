@@ -1,4 +1,4 @@
-import type { ShoppingItem, ShoppingList } from '@/src/features/shopping-lists/shopping-list-context';
+import type { ShoppingItem, ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
 
 export type ShoppingListUndoAction =
   | {

@@ -1,23 +1,9 @@
-import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { ProductHistoryEntry } from '@/src/features/products/history/product-history-types';
 import type { ProductHistoryRepository } from '@/src/features/products/history/product-history-repository';
 
 const STORAGE_KEY = '@shopflow/product-history/v1';
-
-const getStorage = (): { getItem: (key: string) => Promise<string | null>; setItem: (key: string, value: string) => Promise<void>; removeItem: (key: string) => Promise<void> } | null => {
-  if (Platform.OS === 'web') {
-    return typeof window !== 'undefined' && 'localStorage' in window
-      ? {
-          getItem: (key) => Promise.resolve(window.localStorage.getItem(key)),
-          setItem: (key, value) => Promise.resolve(window.localStorage.setItem(key, value)),
-          removeItem: (key) => Promise.resolve(window.localStorage.removeItem(key)),
-        }
-      : null;
-  }
-
-  return null;
-};
 
 const isValidHistoryEntry = (value: unknown): value is ProductHistoryEntry => {
   if (!value || typeof value !== 'object') {
@@ -41,12 +27,7 @@ const isValidHistoryEntry = (value: unknown): value is ProductHistoryEntry => {
 export class AsyncStorageProductHistoryRepository implements ProductHistoryRepository {
   async loadHistory(): Promise<ProductHistoryEntry[]> {
     try {
-      const storage = getStorage();
-      if (!storage) {
-        return [];
-      }
-
-      const rawValue = await storage.getItem(STORAGE_KEY);
+      const rawValue = await AsyncStorage.getItem(STORAGE_KEY);
       if (!rawValue) {
         return [];
       }
@@ -65,12 +46,7 @@ export class AsyncStorageProductHistoryRepository implements ProductHistoryRepos
 
   async saveHistory(entries: ProductHistoryEntry[]): Promise<void> {
     try {
-      const storage = getStorage();
-      if (!storage) {
-        return;
-      }
-
-      await storage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
     } catch (error) {
       console.error('[product-history] failed to save history', error);
       throw error;
@@ -79,12 +55,7 @@ export class AsyncStorageProductHistoryRepository implements ProductHistoryRepos
 
   async clearHistory(): Promise<void> {
     try {
-      const storage = getStorage();
-      if (!storage) {
-        return;
-      }
-
-      await storage.removeItem(STORAGE_KEY);
+      await AsyncStorage.removeItem(STORAGE_KEY);
     } catch (error) {
       console.error('[product-history] failed to clear history', error);
       throw error;
