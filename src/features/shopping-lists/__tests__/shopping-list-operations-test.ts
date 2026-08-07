@@ -5,7 +5,7 @@ const lists: ShoppingList[] = [
   {
     id: 'list-1',
     title: 'Wocheneinkauf',
-    storeName: 'REWE Sachsenheim',
+    storeId: 'rewe-sachsenheim',
     items: [
       { id: 'item-1', name: 'Bananen', checked: false },
       { id: 'item-2', name: 'Milch', checked: true },

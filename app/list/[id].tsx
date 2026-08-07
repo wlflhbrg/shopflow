@@ -6,6 +6,7 @@ import {
   Animated,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   SafeAreaView,
@@ -23,7 +24,8 @@ import type { ShoppingListViewMode } from '@/src/features/shopping-lists/view-mo
 import { ShoppingProgress } from '@/src/features/shopping-session/components/shopping-progress';
 import { ShoppingSectionView } from '@/src/features/shopping-session/components/shopping-section-view';
 import { useShoppingSession } from '@/src/features/shopping-session/use-shopping-session';
-import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
+import { StoreSelectionList } from '@/src/features/stores/components/store-selection-list';
+import { getStoreById, getStoreDisplayName } from '@/src/features/stores/store-catalog';
 import { groupShoppingItemsByStoreSection } from '@/src/features/stores/store-section-sorter';
 
 export default function ListDetailScreen() {
@@ -34,6 +36,7 @@ export default function ListDetailScreen() {
     isHydrated,
     storageError,
     retryHydration,
+    setListStore,
     addItem,
     toggleItem,
     deleteItem,
@@ -47,18 +50,19 @@ export default function ListDetailScreen() {
   const [newItemName, setNewItemName] = useState('');
   const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
   const [viewMode, setViewMode] = useState<ShoppingListViewMode>('planning');
+  const [showStoreModal, setShowStoreModal] = useState(false);
 
   const list = lists.find((currentList) => currentList.id === id);
   const uncheckedCount = list?.items.filter((item) => !item.checked).length ?? 0;
-  const isReweList = list?.storeName === reweSachsenheim.name;
+  const selectedStore = getStoreById(list?.storeId ?? null);
 
   const groupedSections = useMemo(() => {
-    if (!isReweList || !list) {
+    if (!selectedStore || !list) {
       return null;
     }
 
-    return groupShoppingItemsByStoreSection(list.items, reweSachsenheim);
-  }, [isReweList, list]);
+    return groupShoppingItemsByStoreSection(list.items, selectedStore);
+  }, [selectedStore, list]);
 
   const session = useShoppingSession(
     groupedSections ?? [],
@@ -171,7 +175,16 @@ export default function ListDetailScreen() {
           <View style={styles.titleRow}>
             <View style={styles.titleTextBlock}>
               <Text style={styles.title}>{list.title}</Text>
-              <Text style={styles.storeName}>{list.storeName}</Text>
+              <View style={styles.storeRow}>
+                <Text style={styles.storeName}>{getStoreDisplayName(list.storeId)}</Text>
+                <Pressable
+                  onPress={() => setShowStoreModal(true)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Markt ändern">
+                  <Text style={styles.changeStoreText}>Ändern</Text>
+                </Pressable>
+              </View>
               <Text style={styles.count}>{uncheckedCount} offen</Text>
             </View>
             <Pressable
@@ -190,17 +203,19 @@ export default function ListDetailScreen() {
           </View>
         ) : null}
 
-        {isReweList ? (
+        {selectedStore ? (
           <ViewModeSwitch value={viewMode} onChange={setViewMode} />
         ) : (
           <View style={styles.unsupportedModeNotice}>
             <Text style={styles.unsupportedModeText}>
-              Für diesen Markt ist noch kein Einkaufsmodus verfügbar.
+              {list.storeId
+                ? 'Dieser Markt wird noch nicht unterstützt. Bitte wähle einen verfügbaren Markt.'
+                : 'Wähle einen Markt aus, um den Einkaufsmodus zu verwenden.'}
             </Text>
           </View>
         )}
 
-        {viewMode === 'shopping' && isReweList ? (
+        {viewMode === 'shopping' && selectedStore ? (
           <>
             <ShoppingProgress
               completedItemCount={session.session.progress.completedItemCount}
@@ -276,16 +291,16 @@ export default function ListDetailScreen() {
               </View>
             ) : null}
 
-            {isReweList ? (
+            {selectedStore ? (
               <View style={styles.noticeCard}>
-                <Text style={styles.noticeTitle}>Vorläufige Sortierung für REWE Sachsenheim</Text>
+                <Text style={styles.noticeTitle}>Vorläufige Sortierung für {selectedStore.name}</Text>
                 <Text style={styles.noticeText}>
                   Die genaue Reihenfolge wird noch im Markt geprüft.
                 </Text>
               </View>
             ) : null}
 
-            {isReweList && groupedSections ? (
+            {selectedStore && groupedSections ? (
               <FlatList
                 data={groupedSections}
                 keyExtractor={({ section }) => section.id}
@@ -322,6 +337,36 @@ export default function ListDetailScreen() {
           </>
         ) : null}
       </View>
+
+      <Modal
+        visible={showStoreModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowStoreModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Markt auswählen</Text>
+            <Text style={styles.modalText}>
+              Die Artikel werden anschließend nach der Reihenfolge dieses Markts sortiert.
+            </Text>
+            <StoreSelectionList
+              selectedStoreId={list.storeId}
+              onSelectStore={(storeId) => {
+                setListStore(list.id, storeId);
+                setViewMode('planning');
+                setShowStoreModal(false);
+              }}
+            />
+            <Pressable
+              onPress={() => setShowStoreModal(false)}
+              style={styles.modalCancelButton}
+              accessibilityRole="button"
+              accessibilityLabel="Marktauswahl abbrechen">
+              <Text style={styles.modalCancelButtonText}>Abbrechen</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -475,7 +520,17 @@ const styles = StyleSheet.create({
   storeName: {
     fontSize: 15,
     color: '#6b7280',
+  },
+  storeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginTop: 4,
+  },
+  changeStoreText: {
+    color: '#2f9e44',
+    fontSize: 14,
+    fontWeight: '700',
   },
   count: {
     fontSize: 14,
@@ -636,5 +691,40 @@ const styles = StyleSheet.create({
   backButtonText: {
     color: '#ffffff',
     fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    backgroundColor: 'rgba(17, 24, 39, 0.35)',
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 20,
+  },
+  modalTitle: {
+    color: '#111827',
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  modalText: {
+    color: '#6b7280',
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 6,
+    marginBottom: 16,
+  },
+  modalCancelButton: {
+    alignSelf: 'flex-end',
+    backgroundColor: '#f3f4f6',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 16,
+  },
+  modalCancelButtonText: {
+    color: '#374151',
+    fontWeight: '700',
   },
 });

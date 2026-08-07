@@ -7,6 +7,6 @@ export type ShoppingItem = {
 export type ShoppingList = {
   id: string;
   title: string;
-  storeName: string;
+  storeId: string | null;
   items: ShoppingItem[];
 };
