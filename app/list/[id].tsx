@@ -173,20 +173,7 @@ export default function ListDetailScreen() {
 
         <View style={styles.headerBlock}>
           <View style={styles.titleRow}>
-            <View style={styles.titleTextBlock}>
-              <Text style={styles.title}>{list.title}</Text>
-              <View style={styles.storeRow}>
-                <Text style={styles.storeName}>{getStoreDisplayName(list.storeId)}</Text>
-                <Pressable
-                  onPress={() => setShowStoreModal(true)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Markt ändern">
-                  <Text style={styles.changeStoreText}>Ändern</Text>
-                </Pressable>
-              </View>
-              <Text style={styles.count}>{uncheckedCount} offen</Text>
-            </View>
+            <Text style={styles.title}>{list.title}</Text>
             <Pressable
               onPress={handleDeleteList}
               style={({ pressed }) => [styles.deleteListButton, pressed && styles.deleteButtonPressed]}
@@ -195,6 +182,24 @@ export default function ListDetailScreen() {
               <Text style={styles.deleteListButtonText}>Liste löschen</Text>
             </Pressable>
           </View>
+          <Pressable
+            onPress={() => setShowStoreModal(true)}
+            style={({ pressed }) => [
+              styles.storeSelectorButton,
+              pressed && styles.storeSelectorButtonPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={`Markt ändern. Aktuell ${getStoreDisplayName(list.storeId)}`}
+            accessibilityHint="Öffnet die Marktauswahl">
+            <View style={styles.storeSelectorText}>
+              <Text style={styles.storeSelectorLabel}>Markt</Text>
+              <Text style={styles.storeName} numberOfLines={1}>
+                {getStoreDisplayName(list.storeId)}
+              </Text>
+            </View>
+            <Text style={styles.changeStoreText}>Auswahl öffnen</Text>
+          </Pressable>
+          <Text style={styles.count}>{uncheckedCount} offen</Text>
         </View>
 
         {storageError ? (
@@ -347,7 +352,8 @@ export default function ListDetailScreen() {
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Markt auswählen</Text>
             <Text style={styles.modalText}>
-              Die Artikel werden anschließend nach der Reihenfolge dieses Markts sortiert.
+              Aktuell ist REWE Sachsenheim der einzige unterstützte Referenzmarkt. Weitere
+              Filialen folgen, sobald ihre Regalreihenfolge verlässlich erfasst ist.
             </Text>
             <StoreSelectionList
               selectedStoreId={list.storeId}
@@ -483,8 +489,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  titleTextBlock: {
+  title: {
     flex: 1,
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#111827',
   },
   deleteListButton: {
     borderWidth: 1,
@@ -512,24 +521,40 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#6b7280',
   },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#111827',
-  },
   storeName: {
     fontSize: 15,
+    fontWeight: '600',
     color: '#6b7280',
   },
-  storeRow: {
+  storeSelectorButton: {
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
-    marginTop: 4,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+  },
+  storeSelectorButtonPressed: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#2f9e44',
+  },
+  storeSelectorText: {
+    flex: 1,
+  },
+  storeSelectorLabel: {
+    color: '#6b7280',
+    fontSize: 12,
+    marginBottom: 2,
   },
   changeStoreText: {
     color: '#2f9e44',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
   count: {
