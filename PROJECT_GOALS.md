@@ -1,6 +1,6 @@
 # ShopFlow – Project Goals
 
-Last updated: 2026-08-04
+Last updated: 2026-08-07
 
 ## Product vision
 
@@ -20,7 +20,7 @@ The first reference store is **REWE Sachsenheim**. The first version is intended
 
 ## Current baseline
 
-Implemented on `main` at commit `96bfd13`:
+Implemented on `main` at commit `9af5dcf`:
 
 - Create, open, rename, and delete shopping lists.
 - Add and check off shopping items, including undo support.
@@ -29,28 +29,25 @@ Implemented on `main` at commit `96bfd13`:
 - Preliminary REWE Sachsenheim layout and section-based sorting.
 - Planning mode and guided shopping mode.
 - Shopping progress, section navigation, and automatic section advancement.
+- Versioned local persistence for lists and product history on iOS, Android, and web.
+- Safe hydration, storage-error handling, UUID-based IDs, delete/undo actions, and CI validation.
+- Automated coverage for persistence, product matching, store sorting, and shopping-session behavior.
 
 Important technical facts:
 
 - Expo SDK 54, React Native 0.81, React 19, Expo Router 6, and strict TypeScript.
-- Shopping lists currently live only in React state and are lost after an app restart.
-- Product history only uses browser `localStorage`; native persistence is not implemented.
 - Supabase is not installed or configured in the repository.
-- There is no automated test suite or CI workflow yet.
 - The REWE Sachsenheim aisle order is explicitly provisional and still needs in-store validation.
 
 ## Current working branch
 
-Progress on `chore/update-project-goals`:
+Progress on `feat/m2-store-selection`:
 
-- Added a versioned shopping-list repository backed by native and web AsyncStorage.
-- Added safe startup hydration plus visible loading and storage-error states.
-- Persisted list changes and undo results through an ordered write queue.
-- Replaced timestamp-based list and item IDs with UUIDv4 values.
-- Enabled the existing product-history repository on iOS and Android.
-- Added a repeatable TypeScript check through `npm run typecheck`.
-- Added Jest coverage for list and product-history persistence, product matching, store sorting, and shopping-session progression.
-- Added GitHub Actions validation for lint, typecheck, and tests.
+- Added explicit store selection while creating a list and a market-change flow for existing lists.
+- Replaced display-name-based store matching with stable store IDs and a replaceable store catalog.
+- Added automatic migration from the version 1 local-storage format without losing lists or items.
+- Removed seeded demo lists from fresh installations.
+- Added store-catalog and persistence-migration coverage; 39 tests pass.
 
 ## Milestones
 
@@ -120,4 +117,4 @@ Goal: Publish a stable first public version.
 
 ## Immediate next step
 
-Finish M1 on a physical device: verify list hydration and persistence after fully closing Expo Go, then remove the remaining unused Expo starter screens and components. Do not add Supabase until the offline flow has passed the device test and CI is green.
+Verify M2 store creation, market changes, migration, and persistence on a physical iPhone. Then continue M2 with item quantities and editing. Do not add Supabase until the complete single-user MVP is reliable offline.

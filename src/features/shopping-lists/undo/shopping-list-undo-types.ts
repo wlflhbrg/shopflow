@@ -24,6 +24,11 @@ export type ShoppingListUndoAction =
       previousTitle: string;
     }
   | {
+      type: 'list-store-changed';
+      listId: string;
+      previousStoreId: string | null;
+    }
+  | {
       type: 'list-created';
       listId: string;
     }

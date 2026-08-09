@@ -6,14 +6,16 @@ import { AsyncStorageShoppingListRepository } from '@/src/features/shopping-list
 import { deleteShoppingItem } from '@/src/features/shopping-lists/shopping-list-operations';
 import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListUndoAction } from '@/src/features/shopping-lists/undo/shopping-list-undo-types';
+import { getStoreById } from '@/src/features/stores/store-catalog';
 
 type ShoppingListsContextValue = {
   lists: ShoppingList[];
   isHydrated: boolean;
   storageError: string | null;
   retryHydration: () => void;
-  createList: (title: string) => void;
+  createList: (title: string, storeId: string) => void;
   renameList: (listId: string, title: string) => void;
+  setListStore: (listId: string, storeId: string) => void;
   deleteList: (listId: string) => void;
   addItem: (listId: string, name: string) => void;
   toggleItem: (listId: string, itemId: string) => void;
@@ -23,29 +25,6 @@ type ShoppingListsContextValue = {
   lastUndoMessage: string | null;
   dismissUndoMessage: () => void;
 };
-
-const initialLists: ShoppingList[] = [
-  {
-    id: 'list-weekly',
-    title: 'Wocheneinkauf',
-    storeName: 'REWE Sachsenheim',
-    items: [
-      { id: 'item-milk', name: 'Milch', checked: false },
-      { id: 'item-eggs', name: 'Eier', checked: false },
-      { id: 'item-salmon', name: 'Lachs', checked: false },
-      { id: 'item-avocado', name: 'Avocado', checked: false },
-    ],
-  },
-  {
-    id: 'list-drog',
-    title: 'Drogerie',
-    storeName: 'Noch kein Markt ausgewählt',
-    items: [
-      { id: 'item-shampoo', name: 'Shampoo', checked: false },
-      { id: 'item-toothpaste', name: 'Zahnpasta', checked: false },
-    ],
-  },
-];
 
 const ShoppingListsContext = createContext<ShoppingListsContextValue | undefined>(undefined);
 const repository = new AsyncStorageShoppingListRepository();
@@ -70,7 +49,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
         const storedLists = await repository.loadLists();
 
         if (!isCancelled) {
-          setLists(storedLists ?? initialLists);
+          setLists(storedLists ?? []);
           setIsHydrated(true);
         }
       } catch (error) {
@@ -135,17 +114,17 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
     setUndoSnackbarVisible(true);
   };
 
-  const createList = (title: string) => {
+  const createList = (title: string, storeId: string) => {
     const trimmedTitle = title.trim();
 
-    if (!trimmedTitle) {
+    if (!trimmedTitle || !getStoreById(storeId)) {
       return;
     }
 
     const newList: ShoppingList = {
       id: `list-${Crypto.randomUUID()}`,
       title: trimmedTitle,
-      storeName: 'Noch kein Markt ausgewählt',
+      storeId,
       items: [],
     };
 
@@ -153,6 +132,26 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
       const nextLists = [...currentLists, newList];
       appendUndoAction({ type: 'list-created', listId: newList.id }, 'Liste erstellt');
       return nextLists;
+    });
+  };
+
+  const setListStore = (listId: string, storeId: string) => {
+    if (!getStoreById(storeId)) {
+      return;
+    }
+
+    setLists((currentLists) => {
+      const previousList = currentLists.find((list) => list.id === listId);
+
+      if (!previousList || previousList.storeId === storeId) {
+        return currentLists;
+      }
+
+      appendUndoAction(
+        { type: 'list-store-changed', listId, previousStoreId: previousList.storeId },
+        'Markt geändert'
+      );
+      return currentLists.map((list) => list.id === listId ? { ...list, storeId } : list);
     });
   };
 
@@ -312,6 +311,13 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
               list.id === lastAction.listId ? { ...list, title: lastAction.previousTitle } : list
             );
           }
+          case 'list-store-changed': {
+            return currentLists.map((list) =>
+              list.id === lastAction.listId
+                ? { ...list, storeId: lastAction.previousStoreId }
+                : list
+            );
+          }
           case 'list-created': {
             return currentLists.filter((list) => list.id !== lastAction.listId);
           }
@@ -347,6 +353,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
           retryHydration,
           createList,
           renameList,
+          setListStore,
           deleteList,
           addItem,
           toggleItem,

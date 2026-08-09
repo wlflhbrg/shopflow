@@ -11,7 +11,7 @@ const lists: ShoppingList[] = [
   {
     id: 'list-1',
     title: 'Wocheneinkauf',
-    storeName: 'REWE Sachsenheim',
+    storeId: 'rewe-sachsenheim',
     items: [
       { id: 'item-1', name: 'Bananen', checked: false },
       { id: 'item-2', name: 'Milch', checked: true },
@@ -36,8 +36,46 @@ describe('AsyncStorageShoppingListRepository', () => {
 
     await expect(repository.loadLists()).resolves.toEqual(lists);
     await expect(AsyncStorage.getItem(SHOPPING_LISTS_STORAGE_KEY)).resolves.toBe(
-      JSON.stringify({ version: 1, lists })
+      JSON.stringify({ version: 2, lists })
     );
+  });
+
+  it('migrates version 1 store names without losing lists or items', async () => {
+    await AsyncStorage.setItem(
+      SHOPPING_LISTS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        lists: [
+          {
+            id: 'legacy-rewe',
+            title: 'Altbestand',
+            storeName: 'REWE Sachsenheim',
+            items: [{ id: 'item-1', name: 'Milch', checked: false }],
+          },
+          {
+            id: 'legacy-unassigned',
+            title: 'Ohne Markt',
+            storeName: 'Noch kein Markt ausgewählt',
+            items: [],
+          },
+        ],
+      })
+    );
+
+    await expect(repository.loadLists()).resolves.toEqual([
+      {
+        id: 'legacy-rewe',
+        title: 'Altbestand',
+        storeId: 'rewe-sachsenheim',
+        items: [{ id: 'item-1', name: 'Milch', checked: false }],
+      },
+      {
+        id: 'legacy-unassigned',
+        title: 'Ohne Markt',
+        storeId: null,
+        items: [],
+      },
+    ]);
   });
 
   it('preserves an intentionally empty list collection', async () => {
@@ -57,13 +95,13 @@ describe('AsyncStorageShoppingListRepository', () => {
 describe('parseStoredLists', () => {
   it.each([
     ['invalid JSON', '{'],
-    ['an unsupported version', JSON.stringify({ version: 2, lists: [] })],
+    ['an unsupported version', JSON.stringify({ version: 3, lists: [] })],
     ['a missing list array', JSON.stringify({ version: 1 })],
     [
       'invalid list data',
       JSON.stringify({
         version: 1,
-        lists: [{ id: 'list-1', title: '', storeName: 'REWE Sachsenheim', items: [] }],
+        lists: [{ id: 'list-1', title: '', storeId: 'rewe-sachsenheim', items: [] }],
       }),
     ],
     [
@@ -74,7 +112,7 @@ describe('parseStoredLists', () => {
           {
             id: 'list-1',
             title: 'Wocheneinkauf',
-            storeName: 'REWE Sachsenheim',
+            storeId: 'rewe-sachsenheim',
             items: [{ id: 'item-1', name: 'Bananen', checked: 'no' }],
           },
         ],

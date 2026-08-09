@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
+import { StoreSelectionList } from '@/src/features/stores/components/store-selection-list';
+import { getStoreDisplayName } from '@/src/features/stores/store-catalog';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -29,18 +31,26 @@ export default function HomeScreen() {
   } = useShoppingLists();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newListName, setNewListName] = useState('');
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
+
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    setNewListName('');
+    setSelectedStoreId(null);
+  };
 
   const handleCreateList = () => {
     const trimmedTitle = newListName.trim();
 
-    if (!trimmedTitle) {
+    if (!trimmedTitle || !selectedStoreId) {
       return;
     }
 
-    createList(trimmedTitle);
-    setNewListName('');
-    setShowCreateModal(false);
+    createList(trimmedTitle, selectedStoreId);
+    closeCreateModal();
   };
+
+  const isCreateDisabled = !newListName.trim() || !selectedStoreId;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -112,7 +122,7 @@ export default function HomeScreen() {
                         <Text style={styles.listTitle}>{item.title}</Text>
                         <Text style={styles.listMeta}>{uncheckedCount} offen</Text>
                       </View>
-                      <Text style={styles.storeName}>{item.storeName}</Text>
+                      <Text style={styles.storeName}>{getStoreDisplayName(item.storeId)}</Text>
                       <Text style={styles.itemSummary}>
                         {item.items.length} Artikel · {uncheckedCount} offen
                       </Text>
@@ -140,7 +150,11 @@ export default function HomeScreen() {
         )}
       </View>
 
-      <Modal visible={showCreateModal} transparent animationType="slide">
+      <Modal
+        visible={showCreateModal}
+        transparent
+        animationType="slide"
+        onRequestClose={closeCreateModal}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Neue Einkaufsliste</Text>
@@ -153,12 +167,16 @@ export default function HomeScreen() {
               returnKeyType="done"
               onSubmitEditing={handleCreateList}
             />
+            <Text style={styles.modalLabel}>Markt auswählen</Text>
+            <View style={styles.storeSelection}>
+              <StoreSelectionList
+                selectedStoreId={selectedStoreId}
+                onSelectStore={setSelectedStoreId}
+              />
+            </View>
             <View style={styles.modalActions}>
               <Pressable
-                onPress={() => {
-                  setShowCreateModal(false);
-                  setNewListName('');
-                }}
+                onPress={closeCreateModal}
                 style={styles.secondaryButton}
                 accessibilityRole="button"
                 accessibilityLabel="Abbrechen">
@@ -166,9 +184,11 @@ export default function HomeScreen() {
               </Pressable>
               <Pressable
                 onPress={handleCreateList}
-                style={styles.primaryButton}
+                disabled={isCreateDisabled}
+                style={[styles.primaryButton, isCreateDisabled && styles.primaryButtonDisabled]}
                 accessibilityRole="button"
-                accessibilityLabel="Erstellen">
+                accessibilityState={{ disabled: isCreateDisabled }}
+                accessibilityLabel="Einkaufsliste erstellen">
                 <Text style={styles.primaryButtonText}>Erstellen</Text>
               </Pressable>
             </View>
@@ -368,9 +388,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    marginBottom: 16,
+    marginBottom: 14,
     fontSize: 15,
     color: '#111827',
+  },
+  modalLabel: {
+    color: '#374151',
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 8,
+  },
+  storeSelection: {
+    marginBottom: 18,
   },
   modalActions: {
     flexDirection: 'row',
@@ -392,6 +421,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     backgroundColor: '#2f9e44',
+  },
+  primaryButtonDisabled: {
+    backgroundColor: '#9ca3af',
   },
   primaryButtonText: {
     color: '#ffffff',
