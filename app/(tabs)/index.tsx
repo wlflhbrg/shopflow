@@ -126,6 +126,13 @@ export default function HomeScreen() {
                       <Text style={styles.itemSummary}>
                         {item.items.length} Artikel · {uncheckedCount} offen
                       </Text>
+                      {item.completedTrips.length > 0 ? (
+                        <Text style={styles.completedTripsSummary}>
+                          {item.completedTrips.length === 1
+                            ? '1 Einkauf abgeschlossen'
+                            : `${item.completedTrips.length} Einkäufe abgeschlossen`}
+                        </Text>
+                      ) : null}
                     </Pressable>
                   );
                 }}
@@ -318,6 +325,12 @@ const styles = StyleSheet.create({
   itemSummary: {
     fontSize: 14,
     color: '#111827',
+  },
+  completedTripsSummary: {
+    fontSize: 13,
+    color: '#2f9e44',
+    fontWeight: '600',
+    marginTop: 5,
   },
   emptyStateCard: {
     backgroundColor: '#ffffff',

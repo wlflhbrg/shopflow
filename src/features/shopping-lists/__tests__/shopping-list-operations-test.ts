@@ -1,9 +1,11 @@
 import {
   deleteShoppingItem,
+  finishShopping,
   getShoppingItemMoveAvailability,
   isValidShoppingItemQuantity,
   moveShoppingItem,
   restoreShoppingItemOrder,
+  separateShoppingItems,
   updateShoppingItem,
 } from '@/src/features/shopping-lists/shopping-list-operations';
 import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
@@ -19,8 +21,68 @@ const lists: ShoppingList[] = [
       { id: 'item-2', name: 'Milch', quantity: 2, checked: true },
       { id: 'item-3', name: 'Eier', quantity: 1, checked: false },
     ],
+    completedTrips: [],
   },
 ];
+
+describe('shopping completion', () => {
+  it('archives an immutable snapshot and clears the active items', () => {
+    const result = finishShopping(
+      lists,
+      'list-1',
+      'trip-1',
+      '2026-08-09T20:00:00.000Z'
+    );
+
+    expect(result).toEqual({
+      lists: [
+        {
+          ...lists[0],
+          items: [],
+          completedTrips: [
+            {
+              id: 'trip-1',
+              completedAt: '2026-08-09T20:00:00.000Z',
+              storeId: 'rewe-sachsenheim',
+              items: lists[0].items,
+            },
+          ],
+        },
+      ],
+      completedTrip: {
+        id: 'trip-1',
+        completedAt: '2026-08-09T20:00:00.000Z',
+        storeId: 'rewe-sachsenheim',
+        items: lists[0].items,
+      },
+      previousItems: lists[0].items,
+    });
+    expect(result?.completedTrip.items).not.toBe(lists[0].items);
+    expect(result?.completedTrip.items[0]).not.toBe(lists[0].items[0]);
+    expect(lists[0].items).toHaveLength(3);
+  });
+
+  it('keeps open and completed items separate without changing their order', () => {
+    expect(separateShoppingItems(lists[0].items)).toEqual({
+      openItems: [lists[0].items[0], lists[0].items[2]],
+      completedItems: [lists[0].items[1]],
+    });
+  });
+
+  it('refuses to finish an empty, missing, or invalid shopping trip', () => {
+    expect(finishShopping(lists, 'missing', 'trip-1', '2026-08-09T20:00:00.000Z')).toBeNull();
+    expect(finishShopping(lists, 'list-1', '', '2026-08-09T20:00:00.000Z')).toBeNull();
+    expect(finishShopping(lists, 'list-1', 'trip-1', 'invalid')).toBeNull();
+    expect(
+      finishShopping(
+        [{ ...lists[0], items: [] }],
+        'list-1',
+        'trip-1',
+        '2026-08-09T20:00:00.000Z'
+      )
+    ).toBeNull();
+  });
+});
 
 describe('deleteShoppingItem', () => {
   it('removes the requested item and returns the data needed for undo', () => {
@@ -103,6 +165,7 @@ describe('shopping item ordering', () => {
         { id: 'orange', name: 'Orangen', quantity: 1, checked: true },
         { id: 'lemon', name: 'Zitronen', quantity: 1, checked: true },
       ],
+      completedTrips: [],
     },
   ];
 

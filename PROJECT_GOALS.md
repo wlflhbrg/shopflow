@@ -20,12 +20,13 @@ The first reference store is **REWE Sachsenheim**. The first version is intended
 
 ## Current baseline
 
-Implemented on `main` at commit `a209e05`:
+Implemented on `main` at commit `92f3900`:
 
 - Create, open, rename, and delete shopping lists.
 - Select and change the supported store for a list.
 - Add and check off shopping items, including undo support.
 - Edit item names and quantities from 1 to 999, including migration of older saved lists.
+- Reorder open items manually within the same store section and retain that order offline.
 - German product catalog with aliases and quantity-aware matching.
 - Product autocomplete plus recent and frequent quick-add entries.
 - Preliminary REWE Sachsenheim layout and section-based sorting.
@@ -43,14 +44,15 @@ Important technical facts:
 
 ## Current working branch
 
-Progress on `feat/m2-item-ordering`:
+Progress on `feat/m2-finish-shopping`:
 
-- Builds on the device-tested item editing and quantities from merged PR #3.
-- Adds accessible up/down controls for manual ordering in planning mode.
-- Keeps the store-section route authoritative and reorders only within the same section and checked state.
-- Uses the same resulting order in guided shopping mode without adding distracting ordering controls there.
-- Supports undo and preserves the selected order through the existing offline persistence format.
-- Requires no storage migration because item-array order was already versioned and persisted; 61 tests pass.
+- Builds on the device-tested and merged manual item ordering from PR #4.
+- Separates open and completed items in planning mode without changing the guided store route.
+- Adds an explicit, confirmed finish-shopping action in guided mode.
+- Archives each completed shopping trip with timestamp, store, item quantities, and checked state.
+- Clears the active list after finishing while preserving the list and its shopping history.
+- Supports undo for a completed trip and migrates version 1–3 local data to storage version 4.
+- Shows completed-trip counts in the list overview and a persistent per-list history; 66 tests pass.
 
 ## Milestones
 
@@ -120,4 +122,4 @@ Goal: Publish a stable first public version.
 
 ## Immediate next step
 
-Verify item ordering, undo, persistence, and guided-mode order on a physical iPhone, then merge the feature branch. Continue M2 with completed-item separation and the finish-shopping action. Do not add Supabase until the complete single-user MVP is reliable offline.
+Verify completed-item separation, finish confirmation, undo, persistence, and shopping history on a physical iPhone, then merge the feature branch. Continue M2 with empty/loading/error-state improvements. Do not add Supabase until the complete single-user MVP is reliable offline.

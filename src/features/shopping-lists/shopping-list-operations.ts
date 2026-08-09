@@ -1,6 +1,7 @@
 import {
   MAX_SHOPPING_ITEM_QUANTITY,
   MIN_SHOPPING_ITEM_QUANTITY,
+  type CompletedShoppingTrip,
   type ShoppingItem,
   type ShoppingList,
 } from '@/src/features/shopping-lists/shopping-list-types';
@@ -29,6 +30,63 @@ type MoveShoppingItemResult = {
   lists: ShoppingList[];
   previousItemOrder: string[];
 };
+
+type FinishShoppingResult = {
+  lists: ShoppingList[];
+  completedTrip: CompletedShoppingTrip;
+  previousItems: ShoppingItem[];
+};
+
+export type ShoppingItemGroups = {
+  openItems: ShoppingItem[];
+  completedItems: ShoppingItem[];
+};
+
+export function separateShoppingItems(items: ShoppingItem[]): ShoppingItemGroups {
+  return {
+    openItems: items.filter((item) => !item.checked),
+    completedItems: items.filter((item) => item.checked),
+  };
+}
+
+export function finishShopping(
+  lists: ShoppingList[],
+  listId: string,
+  tripId: string,
+  completedAt: string
+): FinishShoppingResult | null {
+  const targetList = lists.find((list) => list.id === listId);
+
+  if (
+    !targetList ||
+    targetList.items.length === 0 ||
+    !tripId.trim() ||
+    Number.isNaN(Date.parse(completedAt))
+  ) {
+    return null;
+  }
+
+  const completedTrip: CompletedShoppingTrip = {
+    id: tripId,
+    completedAt,
+    storeId: targetList.storeId,
+    items: targetList.items.map((item) => ({ ...item })),
+  };
+
+  return {
+    lists: lists.map((list) =>
+      list.id === listId
+        ? {
+            ...list,
+            items: [],
+            completedTrips: [completedTrip, ...list.completedTrips],
+          }
+        : list
+    ),
+    completedTrip,
+    previousItems: targetList.items,
+  };
+}
 
 const getOrderingPeers = (
   items: ShoppingItem[],

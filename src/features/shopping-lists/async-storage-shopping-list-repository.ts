@@ -4,13 +4,14 @@ import type { ShoppingListRepository } from '@/src/features/shopping-lists/shopp
 import {
   MAX_SHOPPING_ITEM_QUANTITY,
   MIN_SHOPPING_ITEM_QUANTITY,
+  type CompletedShoppingTrip,
   type ShoppingItem,
   type ShoppingList,
 } from '@/src/features/shopping-lists/shopping-list-types';
 import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
 
 const STORAGE_KEY = '@shopflow/shopping-lists/v1';
-const STORAGE_VERSION = 3;
+const STORAGE_VERSION = 4;
 
 type StoredShoppingLists = {
   version: typeof STORAGE_VERSION;
@@ -31,6 +32,13 @@ type LegacyShoppingListV2 = {
   title: string;
   storeId: string | null;
   items: LegacyShoppingItem[];
+};
+
+type LegacyShoppingListV3 = {
+  id: string;
+  title: string;
+  storeId: string | null;
+  items: ShoppingItem[];
 };
 
 const isLegacyShoppingItem = (value: unknown): value is LegacyShoppingItem => {
@@ -69,6 +77,26 @@ const isShoppingItem = (value: unknown): value is ShoppingItem => {
   );
 };
 
+const isCompletedShoppingTrip = (value: unknown): value is CompletedShoppingTrip => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.length > 0 &&
+    typeof candidate.completedAt === 'string' &&
+    !Number.isNaN(Date.parse(candidate.completedAt)) &&
+    (candidate.storeId === null ||
+      (typeof candidate.storeId === 'string' && candidate.storeId.length > 0)) &&
+    Array.isArray(candidate.items) &&
+    candidate.items.length > 0 &&
+    candidate.items.every(isShoppingItem)
+  );
+};
+
 const hasValidListBase = (
   candidate: Record<string, unknown>,
   itemValidator: (value: unknown) => boolean
@@ -87,8 +115,13 @@ const isShoppingList = (value: unknown): value is ShoppingList => {
 
   const candidate = value as Record<string, unknown>;
 
-  return hasValidListBase(candidate, isShoppingItem) &&
-    (candidate.storeId === null || (typeof candidate.storeId === 'string' && candidate.storeId.length > 0));
+  return (
+    hasValidListBase(candidate, isShoppingItem) &&
+    (candidate.storeId === null ||
+      (typeof candidate.storeId === 'string' && candidate.storeId.length > 0)) &&
+    Array.isArray(candidate.completedTrips) &&
+    candidate.completedTrips.every(isCompletedShoppingTrip)
+  );
 };
 
 const isLegacyShoppingListV1 = (value: unknown): value is LegacyShoppingListV1 => {
@@ -110,6 +143,19 @@ const isLegacyShoppingListV2 = (value: unknown): value is LegacyShoppingListV2 =
     (candidate.storeId === null || (typeof candidate.storeId === 'string' && candidate.storeId.length > 0));
 };
 
+const isLegacyShoppingListV3 = (value: unknown): value is LegacyShoppingListV3 => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return (
+    hasValidListBase(candidate, isShoppingItem) &&
+    (candidate.storeId === null ||
+      (typeof candidate.storeId === 'string' && candidate.storeId.length > 0))
+  );
+};
+
 const migrateLegacyItems = (items: LegacyShoppingItem[]): ShoppingItem[] =>
   items.map((item) => ({ ...item, quantity: 1 }));
 
@@ -118,11 +164,18 @@ const migrateLegacyListV1 = (list: LegacyShoppingListV1): ShoppingList => ({
   title: list.title,
   storeId: list.storeName === reweSachsenheim.name ? reweSachsenheim.id : null,
   items: migrateLegacyItems(list.items),
+  completedTrips: [],
 });
 
 const migrateLegacyListV2 = (list: LegacyShoppingListV2): ShoppingList => ({
   ...list,
   items: migrateLegacyItems(list.items),
+  completedTrips: [],
+});
+
+const migrateLegacyListV3 = (list: LegacyShoppingListV3): ShoppingList => ({
+  ...list,
+  completedTrips: [],
 });
 
 const parseStoredLists = (rawValue: string): ShoppingList[] => {
@@ -144,6 +197,10 @@ const parseStoredLists = (rawValue: string): ShoppingList[] => {
 
   if (candidate.version === 2 && candidate.lists.every(isLegacyShoppingListV2)) {
     return candidate.lists.map(migrateLegacyListV2);
+  }
+
+  if (candidate.version === 3 && candidate.lists.every(isLegacyShoppingListV3)) {
+    return candidate.lists.map(migrateLegacyListV3);
   }
 
   if (candidate.version !== STORAGE_VERSION || !candidate.lists.every(isShoppingList)) {
