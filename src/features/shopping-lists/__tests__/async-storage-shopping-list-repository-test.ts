@@ -13,8 +13,8 @@ const lists: ShoppingList[] = [
     title: 'Wocheneinkauf',
     storeId: 'rewe-sachsenheim',
     items: [
-      { id: 'item-1', name: 'Bananen', checked: false },
-      { id: 'item-2', name: 'Milch', checked: true },
+      { id: 'item-1', name: 'Bananen', quantity: 3, checked: false },
+      { id: 'item-2', name: 'Milch', quantity: 1, checked: true },
     ],
   },
 ];
@@ -36,7 +36,7 @@ describe('AsyncStorageShoppingListRepository', () => {
 
     await expect(repository.loadLists()).resolves.toEqual(lists);
     await expect(AsyncStorage.getItem(SHOPPING_LISTS_STORAGE_KEY)).resolves.toBe(
-      JSON.stringify({ version: 2, lists })
+      JSON.stringify({ version: 3, lists })
     );
   });
 
@@ -67,13 +67,45 @@ describe('AsyncStorageShoppingListRepository', () => {
         id: 'legacy-rewe',
         title: 'Altbestand',
         storeId: 'rewe-sachsenheim',
-        items: [{ id: 'item-1', name: 'Milch', checked: false }],
+        items: [{ id: 'item-1', name: 'Milch', quantity: 1, checked: false }],
       },
       {
         id: 'legacy-unassigned',
         title: 'Ohne Markt',
         storeId: null,
         items: [],
+      },
+    ]);
+  });
+
+  it('migrates version 2 items to the default quantity', async () => {
+    await AsyncStorage.setItem(
+      SHOPPING_LISTS_STORAGE_KEY,
+      JSON.stringify({
+        version: 2,
+        lists: [
+          {
+            id: 'version-2-list',
+            title: 'Gespeicherte Liste',
+            storeId: 'rewe-sachsenheim',
+            items: [
+              { id: 'item-open', name: 'Bananen', checked: false },
+              { id: 'item-checked', name: 'Milch', checked: true },
+            ],
+          },
+        ],
+      })
+    );
+
+    await expect(repository.loadLists()).resolves.toEqual([
+      {
+        id: 'version-2-list',
+        title: 'Gespeicherte Liste',
+        storeId: 'rewe-sachsenheim',
+        items: [
+          { id: 'item-open', name: 'Bananen', quantity: 1, checked: false },
+          { id: 'item-checked', name: 'Milch', quantity: 1, checked: true },
+        ],
       },
     ]);
   });
@@ -95,25 +127,39 @@ describe('AsyncStorageShoppingListRepository', () => {
 describe('parseStoredLists', () => {
   it.each([
     ['invalid JSON', '{'],
-    ['an unsupported version', JSON.stringify({ version: 3, lists: [] })],
+    ['an unsupported version', JSON.stringify({ version: 4, lists: [] })],
     ['a missing list array', JSON.stringify({ version: 1 })],
     [
       'invalid list data',
       JSON.stringify({
-        version: 1,
+        version: 3,
         lists: [{ id: 'list-1', title: '', storeId: 'rewe-sachsenheim', items: [] }],
       }),
     ],
     [
       'invalid item data',
       JSON.stringify({
-        version: 1,
+        version: 3,
         lists: [
           {
             id: 'list-1',
             title: 'Wocheneinkauf',
             storeId: 'rewe-sachsenheim',
-            items: [{ id: 'item-1', name: 'Bananen', checked: 'no' }],
+            items: [{ id: 'item-1', name: 'Bananen', quantity: 1, checked: 'no' }],
+          },
+        ],
+      }),
+    ],
+    [
+      'an invalid quantity',
+      JSON.stringify({
+        version: 3,
+        lists: [
+          {
+            id: 'list-1',
+            title: 'Wocheneinkauf',
+            storeId: 'rewe-sachsenheim',
+            items: [{ id: 'item-1', name: 'Bananen', quantity: 0, checked: false }],
           },
         ],
       }),

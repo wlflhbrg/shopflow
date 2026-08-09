@@ -12,6 +12,7 @@ import {
   SafeAreaView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -20,6 +21,11 @@ import { ProductQuickAdd } from '@/src/features/products/components/product-quic
 import { useProductHistory } from '@/src/features/products/history/use-product-history';
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
 import { ViewModeSwitch } from '@/src/features/shopping-lists/components/view-mode-switch';
+import {
+  MAX_SHOPPING_ITEM_QUANTITY,
+  MIN_SHOPPING_ITEM_QUANTITY,
+  type ShoppingItem,
+} from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListViewMode } from '@/src/features/shopping-lists/view-mode/shopping-list-view-mode';
 import { ShoppingProgress } from '@/src/features/shopping-session/components/shopping-progress';
 import { ShoppingSectionView } from '@/src/features/shopping-session/components/shopping-section-view';
@@ -38,6 +44,7 @@ export default function ListDetailScreen() {
     retryHydration,
     setListStore,
     addItem,
+    updateItem,
     toggleItem,
     deleteItem,
     deleteList,
@@ -51,6 +58,9 @@ export default function ListDetailScreen() {
   const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
   const [viewMode, setViewMode] = useState<ShoppingListViewMode>('planning');
   const [showStoreModal, setShowStoreModal] = useState(false);
+  const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
+  const [editItemName, setEditItemName] = useState('');
+  const [editItemQuantity, setEditItemQuantity] = useState('1');
 
   const list = lists.find((currentList) => currentList.id === id);
   const uncheckedCount = list?.items.filter((item) => !item.checked).length ?? 0;
@@ -160,6 +170,46 @@ export default function ListDetailScreen() {
     );
   };
 
+  const openItemEditor = (item: ShoppingItem) => {
+    setEditingItem(item);
+    setEditItemName(item.name);
+    setEditItemQuantity(String(item.quantity));
+  };
+
+  const closeItemEditor = () => {
+    setEditingItem(null);
+    setEditItemName('');
+    setEditItemQuantity('1');
+  };
+
+  const parsedEditItemQuantity = Number(editItemQuantity);
+  const isEditItemValid = Boolean(
+    editItemName.trim() &&
+    Number.isInteger(parsedEditItemQuantity) &&
+    parsedEditItemQuantity >= MIN_SHOPPING_ITEM_QUANTITY &&
+    parsedEditItemQuantity <= MAX_SHOPPING_ITEM_QUANTITY
+  );
+
+  const changeEditItemQuantity = (difference: number) => {
+    const currentQuantity = Number.isInteger(parsedEditItemQuantity)
+      ? parsedEditItemQuantity
+      : MIN_SHOPPING_ITEM_QUANTITY;
+    const nextQuantity = Math.min(
+      MAX_SHOPPING_ITEM_QUANTITY,
+      Math.max(MIN_SHOPPING_ITEM_QUANTITY, currentQuantity + difference)
+    );
+    setEditItemQuantity(String(nextQuantity));
+  };
+
+  const handleSaveItemEdit = () => {
+    if (!editingItem || !isEditItemValid) {
+      return;
+    }
+
+    updateItem(list.id, editingItem.id, editItemName, parsedEditItemQuantity);
+    closeItemEditor();
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
@@ -240,6 +290,7 @@ export default function ListDetailScreen() {
                   key={`${shoppingItem.id}-${index}`}
                   item={shoppingItem}
                   onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                  onEdit={() => openItemEditor(shoppingItem)}
                   onDelete={() => deleteItem(list.id, shoppingItem.id)}
                 />
               )}
@@ -318,6 +369,7 @@ export default function ListDetailScreen() {
                         key={shoppingItem.id}
                         item={shoppingItem}
                         onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                        onEdit={() => openItemEditor(shoppingItem)}
                         onDelete={() => deleteItem(list.id, shoppingItem.id)}
                       />
                     ))}
@@ -334,6 +386,7 @@ export default function ListDetailScreen() {
                     key={item.id}
                     item={item}
                     onToggle={() => toggleItem(list.id, item.id)}
+                    onEdit={() => openItemEditor(item)}
                     onDelete={() => deleteItem(list.id, item.id)}
                   />
                 )}
@@ -365,13 +418,108 @@ export default function ListDetailScreen() {
             />
             <Pressable
               onPress={() => setShowStoreModal(false)}
-              style={styles.modalCancelButton}
+              style={[styles.modalCancelButton, styles.storeModalCancelButton]}
               accessibilityRole="button"
               accessibilityLabel="Marktauswahl abbrechen">
               <Text style={styles.modalCancelButtonText}>Abbrechen</Text>
             </Pressable>
           </View>
         </View>
+      </Modal>
+
+      <Modal
+        visible={editingItem !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={closeItemEditor}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Artikel bearbeiten</Text>
+
+            <Text style={styles.fieldLabel}>Name</Text>
+            <TextInput
+              value={editItemName}
+              onChangeText={setEditItemName}
+              autoFocus
+              maxLength={80}
+              returnKeyType="done"
+              onSubmitEditing={handleSaveItemEdit}
+              style={styles.editNameInput}
+              accessibilityLabel="Artikelname"
+            />
+
+            <Text style={styles.fieldLabel}>Menge</Text>
+            <View style={styles.quantityEditor}>
+              <Pressable
+                onPress={() => changeEditItemQuantity(-1)}
+                disabled={parsedEditItemQuantity <= MIN_SHOPPING_ITEM_QUANTITY}
+                style={({ pressed }) => [
+                  styles.quantityButton,
+                  parsedEditItemQuantity <= MIN_SHOPPING_ITEM_QUANTITY && styles.quantityButtonDisabled,
+                  pressed && styles.quantityButtonPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: parsedEditItemQuantity <= MIN_SHOPPING_ITEM_QUANTITY,
+                }}
+                accessibilityLabel="Menge verringern">
+                <Text style={styles.quantityButtonText}>−</Text>
+              </Pressable>
+              <TextInput
+                value={editItemQuantity}
+                onChangeText={(value) => setEditItemQuantity(value.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                maxLength={3}
+                selectTextOnFocus
+                style={styles.quantityInput}
+                accessibilityLabel="Menge"
+              />
+              <Pressable
+                onPress={() => changeEditItemQuantity(1)}
+                disabled={parsedEditItemQuantity >= MAX_SHOPPING_ITEM_QUANTITY}
+                style={({ pressed }) => [
+                  styles.quantityButton,
+                  parsedEditItemQuantity >= MAX_SHOPPING_ITEM_QUANTITY && styles.quantityButtonDisabled,
+                  pressed && styles.quantityButtonPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: parsedEditItemQuantity >= MAX_SHOPPING_ITEM_QUANTITY,
+                }}
+                accessibilityLabel="Menge erhöhen">
+                <Text style={styles.quantityButtonText}>+</Text>
+              </Pressable>
+            </View>
+            {!isEditItemValid ? (
+              <Text style={styles.validationText}>Name und Menge von 1 bis 999 eingeben.</Text>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={closeItemEditor}
+                style={styles.modalCancelButton}
+                accessibilityRole="button"
+                accessibilityLabel="Bearbeiten abbrechen">
+                <Text style={styles.modalCancelButtonText}>Abbrechen</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleSaveItemEdit}
+                disabled={!isEditItemValid}
+                style={({ pressed }) => [
+                  styles.modalSaveButton,
+                  !isEditItemValid && styles.modalSaveButtonDisabled,
+                  pressed && styles.modalSaveButtonPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !isEditItemValid }}
+                accessibilityLabel="Artikeländerungen speichern">
+                <Text style={styles.modalSaveButtonText}>Speichern</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -380,10 +528,12 @@ export default function ListDetailScreen() {
 function ShoppingItemRow({
   item,
   onToggle,
+  onEdit,
   onDelete,
 }: {
-  item: { id: string; name: string; checked: boolean };
+  item: ShoppingItem;
   onToggle: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
@@ -424,16 +574,31 @@ function ShoppingItemRow({
           ]}>
           {item.checked ? <Text style={styles.checkmark}>✓</Text> : null}
         </Animated.View>
-        <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
+        <View style={styles.itemDetails}>
+          <Text style={[styles.itemText, item.checked && styles.itemTextChecked]}>{item.name}</Text>
+          <Text style={[styles.itemQuantity, item.checked && styles.itemQuantityChecked]}>
+            Menge: {item.quantity}
+          </Text>
+        </View>
       </Pressable>
-      <Pressable
-        onPress={onDelete}
-        hitSlop={8}
-        style={({ pressed }) => [styles.deleteItemButton, pressed && styles.deleteButtonPressed]}
-        accessibilityRole="button"
-        accessibilityLabel={`${item.name} löschen`}>
-        <Text style={styles.deleteItemButtonText}>Löschen</Text>
-      </Pressable>
+      <View style={styles.itemActions}>
+        <Pressable
+          onPress={onEdit}
+          hitSlop={6}
+          style={({ pressed }) => [styles.editItemButton, pressed && styles.itemActionPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name} bearbeiten`}>
+          <Text style={styles.editItemButtonText}>Bearbeiten</Text>
+        </Pressable>
+        <Pressable
+          onPress={onDelete}
+          hitSlop={6}
+          style={({ pressed }) => [styles.deleteItemButton, pressed && styles.itemActionPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name} löschen`}>
+          <Text style={styles.deleteItemButtonText}>Löschen</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -683,22 +848,50 @@ const styles = StyleSheet.create({
   itemText: {
     fontSize: 16,
     color: '#111827',
-    flex: 1,
   },
   itemTextChecked: {
     color: '#9ca3af',
     textDecorationLine: 'line-through',
   },
-  deleteItemButton: {
-    marginLeft: 10,
+  itemDetails: {
+    flex: 1,
+  },
+  itemQuantity: {
+    color: '#6b7280',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  itemQuantityChecked: {
+    color: '#9ca3af',
+  },
+  itemActions: {
+    alignItems: 'flex-end',
+    gap: 2,
+    marginLeft: 8,
+  },
+  editItemButton: {
     borderRadius: 8,
     paddingHorizontal: 8,
-    paddingVertical: 6,
+    paddingVertical: 5,
+  },
+  editItemButtonText: {
+    color: '#2f9e44',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  deleteItemButton: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
   deleteItemButtonText: {
     color: '#dc2626',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
+  },
+  itemActionPressed: {
+    backgroundColor: '#f3f4f6',
+    opacity: 0.65,
   },
   notFoundTitle: {
     fontSize: 20,
@@ -741,15 +934,98 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalCancelButton: {
-    alignSelf: 'flex-end',
     backgroundColor: '#f3f4f6',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    marginTop: 16,
   },
   modalCancelButtonText: {
     color: '#374151',
+    fontWeight: '700',
+  },
+  storeModalCancelButton: {
+    alignSelf: 'flex-end',
+    marginTop: 16,
+  },
+  fieldLabel: {
+    color: '#374151',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  editNameInput: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    color: '#111827',
+    fontSize: 16,
+    backgroundColor: '#ffffff',
+  },
+  quantityEditor: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  quantityButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#dcfce7',
+  },
+  quantityButtonDisabled: {
+    backgroundColor: '#f3f4f6',
+    opacity: 0.55,
+  },
+  quantityButtonPressed: {
+    opacity: 0.65,
+  },
+  quantityButtonText: {
+    color: '#166534',
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  quantityInput: {
+    flex: 1,
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 12,
+    color: '#111827',
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    backgroundColor: '#ffffff',
+  },
+  validationText: {
+    color: '#dc2626',
+    fontSize: 12,
+    marginTop: 8,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 20,
+  },
+  modalSaveButton: {
+    backgroundColor: '#2f9e44',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  modalSaveButtonDisabled: {
+    backgroundColor: '#9ca3af',
+  },
+  modalSaveButtonPressed: {
+    opacity: 0.7,
+  },
+  modalSaveButtonText: {
+    color: '#ffffff',
     fontWeight: '700',
   },
 });

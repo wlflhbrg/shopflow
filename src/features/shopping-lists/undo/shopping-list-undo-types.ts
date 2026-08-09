@@ -19,6 +19,11 @@ export type ShoppingListUndoAction =
       previousIndex: number;
     }
   | {
+      type: 'item-updated';
+      listId: string;
+      previousItem: ShoppingItem;
+    }
+  | {
       type: 'list-renamed';
       listId: string;
       previousTitle: string;

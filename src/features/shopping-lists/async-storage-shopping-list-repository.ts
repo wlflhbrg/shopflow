@@ -1,22 +1,39 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { ShoppingListRepository } from '@/src/features/shopping-lists/shopping-list-repository';
-import type { ShoppingItem, ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
+import {
+  MAX_SHOPPING_ITEM_QUANTITY,
+  MIN_SHOPPING_ITEM_QUANTITY,
+  type ShoppingItem,
+  type ShoppingList,
+} from '@/src/features/shopping-lists/shopping-list-types';
 import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
 
 const STORAGE_KEY = '@shopflow/shopping-lists/v1';
-const STORAGE_VERSION = 2;
+const STORAGE_VERSION = 3;
 
 type StoredShoppingLists = {
   version: typeof STORAGE_VERSION;
   lists: ShoppingList[];
 };
 
-type LegacyShoppingList = Omit<ShoppingList, 'storeId'> & {
+type LegacyShoppingItem = Omit<ShoppingItem, 'quantity'>;
+
+type LegacyShoppingListV1 = {
+  id: string;
+  title: string;
   storeName: string;
+  items: LegacyShoppingItem[];
 };
 
-const isShoppingItem = (value: unknown): value is ShoppingItem => {
+type LegacyShoppingListV2 = {
+  id: string;
+  title: string;
+  storeId: string | null;
+  items: LegacyShoppingItem[];
+};
+
+const isLegacyShoppingItem = (value: unknown): value is LegacyShoppingItem => {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -32,13 +49,36 @@ const isShoppingItem = (value: unknown): value is ShoppingItem => {
   );
 };
 
-const hasValidListBase = (candidate: Record<string, unknown>): boolean =>
+const isShoppingItem = (value: unknown): value is ShoppingItem => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.length > 0 &&
+    typeof candidate.name === 'string' &&
+    candidate.name.length > 0 &&
+    typeof candidate.quantity === 'number' &&
+    Number.isInteger(candidate.quantity) &&
+    candidate.quantity >= MIN_SHOPPING_ITEM_QUANTITY &&
+    candidate.quantity <= MAX_SHOPPING_ITEM_QUANTITY &&
+    typeof candidate.checked === 'boolean'
+  );
+};
+
+const hasValidListBase = (
+  candidate: Record<string, unknown>,
+  itemValidator: (value: unknown) => boolean
+): boolean =>
   typeof candidate.id === 'string' &&
   candidate.id.length > 0 &&
   typeof candidate.title === 'string' &&
   candidate.title.length > 0 &&
   Array.isArray(candidate.items) &&
-  candidate.items.every(isShoppingItem);
+  candidate.items.every(itemValidator);
 
 const isShoppingList = (value: unknown): value is ShoppingList => {
   if (!value || typeof value !== 'object') {
@@ -47,24 +87,42 @@ const isShoppingList = (value: unknown): value is ShoppingList => {
 
   const candidate = value as Record<string, unknown>;
 
-  return hasValidListBase(candidate) &&
+  return hasValidListBase(candidate, isShoppingItem) &&
     (candidate.storeId === null || (typeof candidate.storeId === 'string' && candidate.storeId.length > 0));
 };
 
-const isLegacyShoppingList = (value: unknown): value is LegacyShoppingList => {
+const isLegacyShoppingListV1 = (value: unknown): value is LegacyShoppingListV1 => {
   if (!value || typeof value !== 'object') {
     return false;
   }
 
   const candidate = value as Record<string, unknown>;
-  return hasValidListBase(candidate) && typeof candidate.storeName === 'string';
+  return hasValidListBase(candidate, isLegacyShoppingItem) && typeof candidate.storeName === 'string';
 };
 
-const migrateLegacyList = (list: LegacyShoppingList): ShoppingList => ({
+const isLegacyShoppingListV2 = (value: unknown): value is LegacyShoppingListV2 => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Record<string, unknown>;
+  return hasValidListBase(candidate, isLegacyShoppingItem) &&
+    (candidate.storeId === null || (typeof candidate.storeId === 'string' && candidate.storeId.length > 0));
+};
+
+const migrateLegacyItems = (items: LegacyShoppingItem[]): ShoppingItem[] =>
+  items.map((item) => ({ ...item, quantity: 1 }));
+
+const migrateLegacyListV1 = (list: LegacyShoppingListV1): ShoppingList => ({
   id: list.id,
   title: list.title,
   storeId: list.storeName === reweSachsenheim.name ? reweSachsenheim.id : null,
-  items: list.items,
+  items: migrateLegacyItems(list.items),
+});
+
+const migrateLegacyListV2 = (list: LegacyShoppingListV2): ShoppingList => ({
+  ...list,
+  items: migrateLegacyItems(list.items),
 });
 
 const parseStoredLists = (rawValue: string): ShoppingList[] => {
@@ -80,8 +138,12 @@ const parseStoredLists = (rawValue: string): ShoppingList[] => {
     throw new Error('Stored shopping lists use an unsupported format.');
   }
 
-  if (candidate.version === 1 && candidate.lists.every(isLegacyShoppingList)) {
-    return candidate.lists.map(migrateLegacyList);
+  if (candidate.version === 1 && candidate.lists.every(isLegacyShoppingListV1)) {
+    return candidate.lists.map(migrateLegacyListV1);
+  }
+
+  if (candidate.version === 2 && candidate.lists.every(isLegacyShoppingListV2)) {
+    return candidate.lists.map(migrateLegacyListV2);
   }
 
   if (candidate.version !== STORAGE_VERSION || !candidate.lists.every(isShoppingList)) {
