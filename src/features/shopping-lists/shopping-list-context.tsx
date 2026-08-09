@@ -5,7 +5,10 @@ import { UndoSnackbar } from '@/src/features/shopping-lists/components/undo-snac
 import { AsyncStorageShoppingListRepository } from '@/src/features/shopping-lists/async-storage-shopping-list-repository';
 import {
   deleteShoppingItem,
+  moveShoppingItem,
+  restoreShoppingItemOrder,
   updateShoppingItem,
+  type ShoppingItemMoveDirection,
 } from '@/src/features/shopping-lists/shopping-list-operations';
 import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListUndoAction } from '@/src/features/shopping-lists/undo/shopping-list-undo-types';
@@ -22,6 +25,7 @@ type ShoppingListsContextValue = {
   deleteList: (listId: string) => void;
   addItem: (listId: string, name: string) => void;
   updateItem: (listId: string, itemId: string, name: string, quantity: number) => void;
+  moveItem: (listId: string, itemId: string, direction: ShoppingItemMoveDirection) => void;
   toggleItem: (listId: string, itemId: string) => void;
   deleteItem: (listId: string, itemId: string) => void;
   canUndo: boolean;
@@ -233,6 +237,24 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
     });
   };
 
+  const moveItem = (listId: string, itemId: string, direction: ShoppingItemMoveDirection) => {
+    setLists((currentLists) => {
+      const targetList = currentLists.find((list) => list.id === listId);
+      const store = getStoreById(targetList?.storeId ?? null);
+      const result = moveShoppingItem(currentLists, listId, itemId, direction, store);
+
+      if (!result) {
+        return currentLists;
+      }
+
+      appendUndoAction(
+        { type: 'item-reordered', listId, previousItemOrder: result.previousItemOrder },
+        'Reihenfolge geändert'
+      );
+      return result.lists;
+    });
+  };
+
   const toggleItem = (listId: string, itemId: string) => {
     setLists((currentLists) => {
       const targetList = currentLists.find((list) => list.id === listId);
@@ -338,6 +360,13 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
                 : list
             );
           }
+          case 'item-reordered': {
+            return restoreShoppingItemOrder(
+              currentLists,
+              lastAction.listId,
+              lastAction.previousItemOrder
+            );
+          }
           case 'list-renamed': {
             return currentLists.map((list) =>
               list.id === lastAction.listId ? { ...list, title: lastAction.previousTitle } : list
@@ -389,6 +418,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
           deleteList,
           addItem,
           updateItem,
+          moveItem,
           toggleItem,
           deleteItem,
           canUndo: undoStack.length > 0,

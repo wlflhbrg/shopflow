@@ -48,6 +48,20 @@ describe('store-section-sorter', () => {
     ]);
   });
 
+  it('preserves a manual item order within the same section for guided shopping', () => {
+    const items = [
+      item('apple', 'Äpfel'),
+      item('banana', 'Bananen'),
+      item('milk', 'Milch'),
+    ];
+
+    expect(sortShoppingItemsByStoreLayout(items, reweSachsenheim).map(({ id }) => id)).toEqual([
+      'apple',
+      'banana',
+      'milk',
+    ]);
+  });
+
   it('omits empty store sections and groups unknown products last', () => {
     const groups = groupShoppingItemsByStoreSection(
       [item('milk', 'Milch'), item('unknown', 'Unbekanntes Spezialprodukt')],

@@ -20,10 +20,12 @@ The first reference store is **REWE Sachsenheim**. The first version is intended
 
 ## Current baseline
 
-Implemented on `main` at commit `9af5dcf`:
+Implemented on `main` at commit `a209e05`:
 
 - Create, open, rename, and delete shopping lists.
+- Select and change the supported store for a list.
 - Add and check off shopping items, including undo support.
+- Edit item names and quantities from 1 to 999, including migration of older saved lists.
 - German product catalog with aliases and quantity-aware matching.
 - Product autocomplete plus recent and frequent quick-add entries.
 - Preliminary REWE Sachsenheim layout and section-based sorting.
@@ -41,14 +43,14 @@ Important technical facts:
 
 ## Current working branch
 
-Progress on `feat/m2-item-editing`:
+Progress on `feat/m2-item-ordering`:
 
-- Includes the device-tested store-selection work from PR #2.
-- Adds item-name editing and explicit quantities from 1 to 999, with a default quantity of 1.
-- Displays quantities in planning and guided shopping modes.
-- Supports undo for item edits and persists edited names and quantities offline.
-- Migrates storage versions 1 and 2 to version 3 without losing lists, items, or checked state.
-- Adds domain validation and persistence-migration coverage; 55 tests pass.
+- Builds on the device-tested item editing and quantities from merged PR #3.
+- Adds accessible up/down controls for manual ordering in planning mode.
+- Keeps the store-section route authoritative and reorders only within the same section and checked state.
+- Uses the same resulting order in guided shopping mode without adding distracting ordering controls there.
+- Supports undo and preserves the selected order through the existing offline persistence format.
+- Requires no storage migration because item-array order was already versioned and persisted; 61 tests pass.
 
 ## Milestones
 
@@ -118,4 +120,4 @@ Goal: Publish a stable first public version.
 
 ## Immediate next step
 
-Merge the device-tested store-selection PR, then verify item editing, quantities, undo, migration, and persistence on a physical iPhone. Continue M2 with item reordering, completed-item separation, and the finish-shopping action. Do not add Supabase until the complete single-user MVP is reliable offline.
+Verify item ordering, undo, persistence, and guided-mode order on a physical iPhone, then merge the feature branch. Continue M2 with completed-item separation and the finish-shopping action. Do not add Supabase until the complete single-user MVP is reliable offline.

@@ -1,9 +1,13 @@
 import {
   deleteShoppingItem,
+  getShoppingItemMoveAvailability,
   isValidShoppingItemQuantity,
+  moveShoppingItem,
+  restoreShoppingItemOrder,
   updateShoppingItem,
 } from '@/src/features/shopping-lists/shopping-list-operations';
 import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
+import { reweSachsenheim } from '@/src/features/stores/data/rewe-sachsenheim';
 
 const lists: ShoppingList[] = [
   {
@@ -83,5 +87,85 @@ describe('isValidShoppingItemQuantity', () => {
 
   it.each([0, -1, 1.5, 1000, Number.NaN])('rejects %s', (quantity) => {
     expect(isValidShoppingItemQuantity(quantity)).toBe(false);
+  });
+});
+
+describe('shopping item ordering', () => {
+  const orderingLists: ShoppingList[] = [
+    {
+      id: 'ordering-list',
+      title: 'Sortieren',
+      storeId: 'rewe-sachsenheim',
+      items: [
+        { id: 'banana', name: 'Bananen', quantity: 1, checked: false },
+        { id: 'milk', name: 'Milch', quantity: 1, checked: false },
+        { id: 'apple', name: 'Äpfel', quantity: 1, checked: false },
+        { id: 'orange', name: 'Orangen', quantity: 1, checked: true },
+        { id: 'lemon', name: 'Zitronen', quantity: 1, checked: true },
+      ],
+    },
+  ];
+
+  it('moves an item only among peers in the same store section and checked state', () => {
+    const result = moveShoppingItem(
+      orderingLists,
+      'ordering-list',
+      'apple',
+      'up',
+      reweSachsenheim
+    );
+
+    expect(result?.lists[0].items.map(({ id }) => id)).toEqual([
+      'apple',
+      'milk',
+      'banana',
+      'orange',
+      'lemon',
+    ]);
+    expect(result?.previousItemOrder).toEqual([
+      'banana',
+      'milk',
+      'apple',
+      'orange',
+      'lemon',
+    ]);
+  });
+
+  it('does not cross store-section or checked-state boundaries', () => {
+    expect(
+      getShoppingItemMoveAvailability(orderingLists[0].items, 'banana', reweSachsenheim)
+    ).toEqual({ canMoveUp: false, canMoveDown: true });
+    expect(
+      getShoppingItemMoveAvailability(orderingLists[0].items, 'orange', reweSachsenheim)
+    ).toEqual({ canMoveUp: false, canMoveDown: true });
+    expect(
+      moveShoppingItem(orderingLists, 'ordering-list', 'banana', 'up', reweSachsenheim)
+    ).toBeNull();
+  });
+
+  it('restores the exact previous order for undo', () => {
+    const result = moveShoppingItem(
+      orderingLists,
+      'ordering-list',
+      'banana',
+      'down',
+      reweSachsenheim
+    );
+
+    expect(result).not.toBeNull();
+    expect(
+      restoreShoppingItemOrder(
+        result?.lists ?? orderingLists,
+        'ordering-list',
+        result?.previousItemOrder ?? []
+      )
+    ).toEqual(orderingLists);
+  });
+
+  it('supports legacy lists without a selected store', () => {
+    expect(
+      moveShoppingItem(orderingLists, 'ordering-list', 'apple', 'up', null)
+        ?.lists[0].items.map(({ id }) => id)
+    ).toEqual(['banana', 'apple', 'milk', 'orange', 'lemon']);
   });
 });
