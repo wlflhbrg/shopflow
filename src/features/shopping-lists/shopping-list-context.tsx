@@ -3,7 +3,10 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 
 import { UndoSnackbar } from '@/src/features/shopping-lists/components/undo-snackbar';
 import { AsyncStorageShoppingListRepository } from '@/src/features/shopping-lists/async-storage-shopping-list-repository';
-import { deleteShoppingItem } from '@/src/features/shopping-lists/shopping-list-operations';
+import {
+  deleteShoppingItem,
+  updateShoppingItem,
+} from '@/src/features/shopping-lists/shopping-list-operations';
 import type { ShoppingList } from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListUndoAction } from '@/src/features/shopping-lists/undo/shopping-list-undo-types';
 import { getStoreById } from '@/src/features/stores/store-catalog';
@@ -18,6 +21,7 @@ type ShoppingListsContextValue = {
   setListStore: (listId: string, storeId: string) => void;
   deleteList: (listId: string) => void;
   addItem: (listId: string, name: string) => void;
+  updateItem: (listId: string, itemId: string, name: string, quantity: number) => void;
   toggleItem: (listId: string, itemId: string) => void;
   deleteItem: (listId: string, itemId: string) => void;
   canUndo: boolean;
@@ -204,12 +208,28 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
         list.id === listId
           ? {
               ...list,
-              items: [...list.items, { id: itemId, name: trimmedName, checked: false }],
+              items: [...list.items, { id: itemId, name: trimmedName, quantity: 1, checked: false }],
             }
           : list
       );
       appendUndoAction({ type: 'item-added', listId, itemId }, 'Artikel hinzugefügt');
       return nextLists;
+    });
+  };
+
+  const updateItem = (listId: string, itemId: string, name: string, quantity: number) => {
+    setLists((currentLists) => {
+      const result = updateShoppingItem(currentLists, listId, itemId, name, quantity);
+
+      if (!result) {
+        return currentLists;
+      }
+
+      appendUndoAction(
+        { type: 'item-updated', listId, previousItem: result.previousItem },
+        'Artikel bearbeitet'
+      );
+      return result.lists;
     });
   };
 
@@ -306,6 +326,18 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
                 : list
             );
           }
+          case 'item-updated': {
+            return currentLists.map((list) =>
+              list.id === lastAction.listId
+                ? {
+                    ...list,
+                    items: list.items.map((item) =>
+                      item.id === lastAction.previousItem.id ? lastAction.previousItem : item
+                    ),
+                  }
+                : list
+            );
+          }
           case 'list-renamed': {
             return currentLists.map((list) =>
               list.id === lastAction.listId ? { ...list, title: lastAction.previousTitle } : list
@@ -356,6 +388,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
           setListStore,
           deleteList,
           addItem,
+          updateItem,
           toggleItem,
           deleteItem,
           canUndo: undoStack.length > 0,

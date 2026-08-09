@@ -1,6 +1,6 @@
 # ShopFlow – Project Goals
 
-Last updated: 2026-08-07
+Last updated: 2026-08-09
 
 ## Product vision
 
@@ -41,13 +41,14 @@ Important technical facts:
 
 ## Current working branch
 
-Progress on `feat/m2-store-selection`:
+Progress on `feat/m2-item-editing`:
 
-- Added explicit store selection while creating a list and a market-change flow for existing lists.
-- Replaced display-name-based store matching with stable store IDs and a replaceable store catalog.
-- Added automatic migration from the version 1 local-storage format without losing lists or items.
-- Removed seeded demo lists from fresh installations.
-- Added store-catalog and persistence-migration coverage; 39 tests pass.
+- Includes the device-tested store-selection work from PR #2.
+- Adds item-name editing and explicit quantities from 1 to 999, with a default quantity of 1.
+- Displays quantities in planning and guided shopping modes.
+- Supports undo for item edits and persists edited names and quantities offline.
+- Migrates storage versions 1 and 2 to version 3 without losing lists, items, or checked state.
+- Adds domain validation and persistence-migration coverage; 55 tests pass.
 
 ## Milestones
 
@@ -117,4 +118,4 @@ Goal: Publish a stable first public version.
 
 ## Immediate next step
 
-Verify M2 store creation, market changes, migration, and persistence on a physical iPhone. Then continue M2 with item quantities and editing. Do not add Supabase until the complete single-user MVP is reliable offline.
+Merge the device-tested store-selection PR, then verify item editing, quantities, undo, migration, and persistence on a physical iPhone. Continue M2 with item reordering, completed-item separation, and the finish-shopping action. Do not add Supabase until the complete single-user MVP is reliable offline.
