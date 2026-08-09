@@ -21,6 +21,7 @@ import { ProductQuickAdd } from '@/src/features/products/components/product-quic
 import { useProductHistory } from '@/src/features/products/history/use-product-history';
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
 import { ViewModeSwitch } from '@/src/features/shopping-lists/components/view-mode-switch';
+import { getShoppingItemMoveAvailability } from '@/src/features/shopping-lists/shopping-list-operations';
 import {
   MAX_SHOPPING_ITEM_QUANTITY,
   MIN_SHOPPING_ITEM_QUANTITY,
@@ -45,6 +46,7 @@ export default function ListDetailScreen() {
     setListStore,
     addItem,
     updateItem,
+    moveItem,
     toggleItem,
     deleteItem,
     deleteList,
@@ -351,7 +353,8 @@ export default function ListDetailScreen() {
               <View style={styles.noticeCard}>
                 <Text style={styles.noticeTitle}>Vorläufige Sortierung für {selectedStore.name}</Text>
                 <Text style={styles.noticeText}>
-                  Die genaue Reihenfolge wird noch im Markt geprüft.
+                  Die Bereiche folgen dem Markt. Mit den Pfeilen sortierst du Artikel innerhalb
+                  eines Bereichs. Die genaue Route wird noch im Markt geprüft.
                 </Text>
               </View>
             ) : null}
@@ -364,15 +367,28 @@ export default function ListDetailScreen() {
                 renderItem={({ item }) => (
                   <View style={styles.sectionBlock}>
                     <Text style={styles.sectionTitle}>{item.section.name}</Text>
-                    {item.items.map((shoppingItem) => (
-                      <ShoppingItemRow
-                        key={shoppingItem.id}
-                        item={shoppingItem}
-                        onToggle={() => toggleItem(list.id, shoppingItem.id)}
-                        onEdit={() => openItemEditor(shoppingItem)}
-                        onDelete={() => deleteItem(list.id, shoppingItem.id)}
-                      />
-                    ))}
+                    {item.items.map((shoppingItem) => {
+                      const moveAvailability = getShoppingItemMoveAvailability(
+                        list.items,
+                        shoppingItem.id,
+                        selectedStore
+                      );
+
+                      return (
+                        <ShoppingItemRow
+                          key={shoppingItem.id}
+                          item={shoppingItem}
+                          showOrderingControls
+                          canMoveUp={moveAvailability.canMoveUp}
+                          canMoveDown={moveAvailability.canMoveDown}
+                          onMoveUp={() => moveItem(list.id, shoppingItem.id, 'up')}
+                          onMoveDown={() => moveItem(list.id, shoppingItem.id, 'down')}
+                          onToggle={() => toggleItem(list.id, shoppingItem.id)}
+                          onEdit={() => openItemEditor(shoppingItem)}
+                          onDelete={() => deleteItem(list.id, shoppingItem.id)}
+                        />
+                      );
+                    })}
                   </View>
                 )}
               />
@@ -381,15 +397,28 @@ export default function ListDetailScreen() {
                 data={list.items}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
-                renderItem={({ item }) => (
-                  <ShoppingItemRow
-                    key={item.id}
-                    item={item}
-                    onToggle={() => toggleItem(list.id, item.id)}
-                    onEdit={() => openItemEditor(item)}
-                    onDelete={() => deleteItem(list.id, item.id)}
-                  />
-                )}
+                renderItem={({ item }) => {
+                  const moveAvailability = getShoppingItemMoveAvailability(
+                    list.items,
+                    item.id,
+                    null
+                  );
+
+                  return (
+                    <ShoppingItemRow
+                      key={item.id}
+                      item={item}
+                      showOrderingControls
+                      canMoveUp={moveAvailability.canMoveUp}
+                      canMoveDown={moveAvailability.canMoveDown}
+                      onMoveUp={() => moveItem(list.id, item.id, 'up')}
+                      onMoveDown={() => moveItem(list.id, item.id, 'down')}
+                      onToggle={() => toggleItem(list.id, item.id)}
+                      onEdit={() => openItemEditor(item)}
+                      onDelete={() => deleteItem(list.id, item.id)}
+                    />
+                  );
+                }}
               />
             )}
           </>
@@ -530,11 +559,21 @@ function ShoppingItemRow({
   onToggle,
   onEdit,
   onDelete,
+  showOrderingControls = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMoveUp,
+  onMoveDown,
 }: {
   item: ShoppingItem;
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  showOrderingControls?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -582,6 +621,46 @@ function ShoppingItemRow({
         </View>
       </Pressable>
       <View style={styles.itemActions}>
+        {showOrderingControls ? (
+          <View style={styles.reorderActions}>
+            <Pressable
+              onPress={onMoveUp}
+              disabled={!canMoveUp}
+              hitSlop={4}
+              style={({ pressed }) => [
+                styles.reorderButton,
+                !canMoveUp && styles.reorderButtonDisabled,
+                pressed && canMoveUp && styles.itemActionPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canMoveUp }}
+              accessibilityLabel={`${item.name} nach oben verschieben`}>
+              <Text style={[styles.reorderButtonText, !canMoveUp && styles.reorderButtonTextDisabled]}>
+                ↑
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={onMoveDown}
+              disabled={!canMoveDown}
+              hitSlop={4}
+              style={({ pressed }) => [
+                styles.reorderButton,
+                !canMoveDown && styles.reorderButtonDisabled,
+                pressed && canMoveDown && styles.itemActionPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canMoveDown }}
+              accessibilityLabel={`${item.name} nach unten verschieben`}>
+              <Text
+                style={[
+                  styles.reorderButtonText,
+                  !canMoveDown && styles.reorderButtonTextDisabled,
+                ]}>
+                ↓
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
         <Pressable
           onPress={onEdit}
           hitSlop={6}
@@ -868,6 +947,30 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 2,
     marginLeft: 8,
+  },
+  reorderActions: {
+    flexDirection: 'row',
+    gap: 4,
+    marginBottom: 2,
+  },
+  reorderButton: {
+    width: 36,
+    height: 34,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#dcfce7',
+  },
+  reorderButtonDisabled: {
+    backgroundColor: '#f3f4f6',
+  },
+  reorderButtonText: {
+    color: '#166534',
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  reorderButtonTextDisabled: {
+    color: '#cbd5e1',
   },
   editItemButton: {
     borderRadius: 8,

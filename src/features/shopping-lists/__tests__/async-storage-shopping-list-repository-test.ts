@@ -40,6 +40,19 @@ describe('AsyncStorageShoppingListRepository', () => {
     );
   });
 
+  it('preserves the manually selected item order', async () => {
+    const reorderedLists: ShoppingList[] = [
+      {
+        ...lists[0],
+        items: [lists[0].items[1], lists[0].items[0]],
+      },
+    ];
+
+    await repository.saveLists(reorderedLists);
+
+    await expect(repository.loadLists()).resolves.toEqual(reorderedLists);
+  });
+
   it('migrates version 1 store names without losing lists or items', async () => {
     await AsyncStorage.setItem(
       SHOPPING_LISTS_STORAGE_KEY,
