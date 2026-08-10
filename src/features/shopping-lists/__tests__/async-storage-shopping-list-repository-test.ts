@@ -16,6 +16,14 @@ const lists: ShoppingList[] = [
       { id: 'item-1', name: 'Bananen', quantity: 3, checked: false },
       { id: 'item-2', name: 'Milch', quantity: 1, checked: true },
     ],
+    completedTrips: [
+      {
+        id: 'trip-1',
+        completedAt: '2026-08-02T10:00:00.000Z',
+        storeId: 'rewe-sachsenheim',
+        items: [{ id: 'bought-1', name: 'Eier', quantity: 1, checked: true }],
+      },
+    ],
   },
 ];
 
@@ -36,7 +44,7 @@ describe('AsyncStorageShoppingListRepository', () => {
 
     await expect(repository.loadLists()).resolves.toEqual(lists);
     await expect(AsyncStorage.getItem(SHOPPING_LISTS_STORAGE_KEY)).resolves.toBe(
-      JSON.stringify({ version: 3, lists })
+      JSON.stringify({ version: 4, lists })
     );
   });
 
@@ -81,12 +89,14 @@ describe('AsyncStorageShoppingListRepository', () => {
         title: 'Altbestand',
         storeId: 'rewe-sachsenheim',
         items: [{ id: 'item-1', name: 'Milch', quantity: 1, checked: false }],
+        completedTrips: [],
       },
       {
         id: 'legacy-unassigned',
         title: 'Ohne Markt',
         storeId: null,
         items: [],
+        completedTrips: [],
       },
     ]);
   });
@@ -119,6 +129,34 @@ describe('AsyncStorageShoppingListRepository', () => {
           { id: 'item-open', name: 'Bananen', quantity: 1, checked: false },
           { id: 'item-checked', name: 'Milch', quantity: 1, checked: true },
         ],
+        completedTrips: [],
+      },
+    ]);
+  });
+
+  it('migrates version 3 lists with quantities to an empty shopping history', async () => {
+    await AsyncStorage.setItem(
+      SHOPPING_LISTS_STORAGE_KEY,
+      JSON.stringify({
+        version: 3,
+        lists: [
+          {
+            id: 'version-3-list',
+            title: 'Gespeicherte Liste',
+            storeId: 'rewe-sachsenheim',
+            items: [{ id: 'item-1', name: 'Bananen', quantity: 2, checked: true }],
+          },
+        ],
+      })
+    );
+
+    await expect(repository.loadLists()).resolves.toEqual([
+      {
+        id: 'version-3-list',
+        title: 'Gespeicherte Liste',
+        storeId: 'rewe-sachsenheim',
+        items: [{ id: 'item-1', name: 'Bananen', quantity: 2, checked: true }],
+        completedTrips: [],
       },
     ]);
   });
@@ -140,25 +178,28 @@ describe('AsyncStorageShoppingListRepository', () => {
 describe('parseStoredLists', () => {
   it.each([
     ['invalid JSON', '{'],
-    ['an unsupported version', JSON.stringify({ version: 4, lists: [] })],
+    ['an unsupported version', JSON.stringify({ version: 99, lists: [] })],
     ['a missing list array', JSON.stringify({ version: 1 })],
     [
       'invalid list data',
       JSON.stringify({
-        version: 3,
-        lists: [{ id: 'list-1', title: '', storeId: 'rewe-sachsenheim', items: [] }],
+        version: 4,
+        lists: [
+          { id: 'list-1', title: '', storeId: 'rewe-sachsenheim', items: [], completedTrips: [] },
+        ],
       }),
     ],
     [
       'invalid item data',
       JSON.stringify({
-        version: 3,
+        version: 4,
         lists: [
           {
             id: 'list-1',
             title: 'Wocheneinkauf',
             storeId: 'rewe-sachsenheim',
             items: [{ id: 'item-1', name: 'Bananen', quantity: 1, checked: 'no' }],
+            completedTrips: [],
           },
         ],
       }),
@@ -166,13 +207,36 @@ describe('parseStoredLists', () => {
     [
       'an invalid quantity',
       JSON.stringify({
-        version: 3,
+        version: 4,
         lists: [
           {
             id: 'list-1',
             title: 'Wocheneinkauf',
             storeId: 'rewe-sachsenheim',
             items: [{ id: 'item-1', name: 'Bananen', quantity: 0, checked: false }],
+            completedTrips: [],
+          },
+        ],
+      }),
+    ],
+    [
+      'an invalid completed trip',
+      JSON.stringify({
+        version: 4,
+        lists: [
+          {
+            id: 'list-1',
+            title: 'Wocheneinkauf',
+            storeId: 'rewe-sachsenheim',
+            items: [],
+            completedTrips: [
+              {
+                id: 'trip-1',
+                completedAt: 'not-a-date',
+                storeId: 'rewe-sachsenheim',
+                items: [{ id: 'item-1', name: 'Bananen', quantity: 1, checked: true }],
+              },
+            ],
           },
         ],
       }),

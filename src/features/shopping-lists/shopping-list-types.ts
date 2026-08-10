@@ -8,9 +8,17 @@ export type ShoppingItem = {
   checked: boolean;
 };
 
+export type CompletedShoppingTrip = {
+  id: string;
+  completedAt: string;
+  storeId: string | null;
+  items: ShoppingItem[];
+};
+
 export type ShoppingList = {
   id: string;
   title: string;
   storeId: string | null;
   items: ShoppingItem[];
+  completedTrips: CompletedShoppingTrip[];
 };

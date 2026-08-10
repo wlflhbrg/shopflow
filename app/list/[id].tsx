@@ -10,6 +10,7 @@ import {
   Platform,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,10 +22,14 @@ import { ProductQuickAdd } from '@/src/features/products/components/product-quic
 import { useProductHistory } from '@/src/features/products/history/use-product-history';
 import { useShoppingLists } from '@/src/features/shopping-lists/shopping-list-context';
 import { ViewModeSwitch } from '@/src/features/shopping-lists/components/view-mode-switch';
-import { getShoppingItemMoveAvailability } from '@/src/features/shopping-lists/shopping-list-operations';
+import {
+  getShoppingItemMoveAvailability,
+  separateShoppingItems,
+} from '@/src/features/shopping-lists/shopping-list-operations';
 import {
   MAX_SHOPPING_ITEM_QUANTITY,
   MIN_SHOPPING_ITEM_QUANTITY,
+  type CompletedShoppingTrip,
   type ShoppingItem,
 } from '@/src/features/shopping-lists/shopping-list-types';
 import type { ShoppingListViewMode } from '@/src/features/shopping-lists/view-mode/shopping-list-view-mode';
@@ -49,6 +54,7 @@ export default function ListDetailScreen() {
     moveItem,
     toggleItem,
     deleteItem,
+    finishShopping,
     deleteList,
     canUndo,
     undoLastAction,
@@ -60,6 +66,7 @@ export default function ListDetailScreen() {
   const [isAddingQuickEntry, setIsAddingQuickEntry] = useState(false);
   const [viewMode, setViewMode] = useState<ShoppingListViewMode>('planning');
   const [showStoreModal, setShowStoreModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [editItemName, setEditItemName] = useState('');
   const [editItemQuantity, setEditItemQuantity] = useState('1');
@@ -68,6 +75,11 @@ export default function ListDetailScreen() {
   const uncheckedCount = list?.items.filter((item) => !item.checked).length ?? 0;
   const selectedStore = getStoreById(list?.storeId ?? null);
 
+  const itemGroups = useMemo(
+    () => separateShoppingItems(list?.items ?? []),
+    [list?.items]
+  );
+
   const groupedSections = useMemo(() => {
     if (!selectedStore || !list) {
       return null;
@@ -75,6 +87,14 @@ export default function ListDetailScreen() {
 
     return groupShoppingItemsByStoreSection(list.items, selectedStore);
   }, [selectedStore, list]);
+
+  const planningGroupedSections = useMemo(() => {
+    if (!selectedStore) {
+      return null;
+    }
+
+    return groupShoppingItemsByStoreSection(itemGroups.openItems, selectedStore);
+  }, [itemGroups.openItems, selectedStore]);
 
   const session = useShoppingSession(
     groupedSections ?? [],
@@ -170,6 +190,27 @@ export default function ListDetailScreen() {
         },
       ]
     );
+  };
+
+  const handleFinishShopping = () => {
+    if (list.items.length === 0) {
+      return;
+    }
+
+    const message = uncheckedCount > 0
+      ? `${uncheckedCount} Artikel sind noch offen. Der aktuelle Stand wird gespeichert und die aktive Liste danach geleert.`
+      : `Alle ${list.items.length} Artikel sind erledigt. Der Einkauf wird gespeichert und die aktive Liste danach geleert.`;
+
+    Alert.alert('Einkauf beenden?', message, [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Einkauf beenden',
+        onPress: () => {
+          finishShopping(list.id);
+          setViewMode('planning');
+        },
+      },
+    ]);
   };
 
   const openItemEditor = (item: ShoppingItem) => {
@@ -280,6 +321,19 @@ export default function ListDetailScreen() {
               remainingItemCount={session.session.progress.remainingItemCount}
               percentage={session.session.progress.percentage}
             />
+            <Pressable
+              onPress={handleFinishShopping}
+              disabled={list.items.length === 0}
+              style={({ pressed }) => [
+                styles.finishShoppingButton,
+                list.items.length === 0 && styles.finishShoppingButtonDisabled,
+                pressed && list.items.length > 0 && styles.finishShoppingButtonPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: list.items.length === 0 }}
+              accessibilityLabel="Einkauf beenden">
+              <Text style={styles.finishShoppingButtonText}>Einkauf beenden</Text>
+            </Pressable>
             <ShoppingSectionView
               currentSection={session.session.currentSection}
               status={session.status}
@@ -359,11 +413,26 @@ export default function ListDetailScreen() {
               </View>
             ) : null}
 
-            {selectedStore && groupedSections ? (
+            {selectedStore && planningGroupedSections ? (
               <FlatList
-                data={groupedSections}
+                data={planningGroupedSections}
                 keyExtractor={({ section }) => section.id}
                 contentContainerStyle={styles.listContent}
+                ListEmptyComponent={
+                  itemGroups.completedItems.length === 0 ? (
+                    <Text style={styles.emptyListText}>Noch keine Artikel auf der Liste</Text>
+                  ) : null
+                }
+                ListFooterComponent={
+                  <PlanningListFooter
+                    completedItems={itemGroups.completedItems}
+                    completedTrips={list.completedTrips}
+                    onToggleItem={(itemId) => toggleItem(list.id, itemId)}
+                    onEditItem={openItemEditor}
+                    onDeleteItem={(itemId) => deleteItem(list.id, itemId)}
+                    onOpenHistory={() => setShowHistoryModal(true)}
+                  />
+                }
                 renderItem={({ item }) => (
                   <View style={styles.sectionBlock}>
                     <Text style={styles.sectionTitle}>{item.section.name}</Text>
@@ -394,9 +463,24 @@ export default function ListDetailScreen() {
               />
             ) : (
               <FlatList
-                data={list.items}
+                data={itemGroups.openItems}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
+                ListEmptyComponent={
+                  itemGroups.completedItems.length === 0 ? (
+                    <Text style={styles.emptyListText}>Noch keine Artikel auf der Liste</Text>
+                  ) : null
+                }
+                ListFooterComponent={
+                  <PlanningListFooter
+                    completedItems={itemGroups.completedItems}
+                    completedTrips={list.completedTrips}
+                    onToggleItem={(itemId) => toggleItem(list.id, itemId)}
+                    onEditItem={openItemEditor}
+                    onDeleteItem={(itemId) => deleteItem(list.id, itemId)}
+                    onOpenHistory={() => setShowHistoryModal(true)}
+                  />
+                }
                 renderItem={({ item }) => {
                   const moveAvailability = getShoppingItemMoveAvailability(
                     list.items,
@@ -550,7 +634,159 @@ export default function ListDetailScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <CompletedShoppingHistoryModal
+        visible={showHistoryModal}
+        trips={list.completedTrips}
+        onClose={() => setShowHistoryModal(false)}
+      />
     </SafeAreaView>
+  );
+}
+
+function formatCompletedAt(completedAt: string): string {
+  return new Intl.DateTimeFormat('de-DE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(completedAt));
+}
+
+function PlanningListFooter({
+  completedItems,
+  completedTrips,
+  onToggleItem,
+  onEditItem,
+  onDeleteItem,
+  onOpenHistory,
+}: {
+  completedItems: ShoppingItem[];
+  completedTrips: CompletedShoppingTrip[];
+  onToggleItem: (itemId: string) => void;
+  onEditItem: (item: ShoppingItem) => void;
+  onDeleteItem: (itemId: string) => void;
+  onOpenHistory: () => void;
+}) {
+  const latestTrip = completedTrips[0] ?? null;
+
+  if (completedItems.length === 0 && !latestTrip) {
+    return null;
+  }
+
+  return (
+    <View>
+      {completedItems.length > 0 ? (
+        <View style={styles.completedItemsSection}>
+          <View style={styles.completedItemsHeader}>
+            <Text style={styles.completedItemsTitle}>Erledigt</Text>
+            <Text style={styles.completedItemsCount}>{completedItems.length}</Text>
+          </View>
+          {completedItems.map((item) => (
+            <ShoppingItemRow
+              key={item.id}
+              item={item}
+              onToggle={() => onToggleItem(item.id)}
+              onEdit={() => onEditItem(item)}
+              onDelete={() => onDeleteItem(item.id)}
+            />
+          ))}
+        </View>
+      ) : null}
+
+      {latestTrip ? (
+        <Pressable
+          onPress={onOpenHistory}
+          style={({ pressed }) => [
+            styles.historyCard,
+            pressed && styles.historyCardPressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`${completedTrips.length} abgeschlossene Einkäufe anzeigen`}>
+          <View style={styles.historyCardHeader}>
+            <Text style={styles.historyCardTitle}>Abgeschlossene Einkäufe</Text>
+            <Text style={styles.historyCardLink}>Verlauf öffnen</Text>
+          </View>
+          <Text style={styles.historyCardText}>
+            {completedTrips.length === 1
+              ? '1 Einkauf gespeichert'
+              : `${completedTrips.length} Einkäufe gespeichert`}
+          </Text>
+          <Text style={styles.historyCardMeta}>
+            Zuletzt {formatCompletedAt(latestTrip.completedAt)} · {latestTrip.items.length} Artikel
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function CompletedShoppingHistoryModal({
+  visible,
+  trips,
+  onClose,
+}: {
+  visible: boolean;
+  trips: CompletedShoppingTrip[];
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}>
+      <View style={styles.modalOverlay}>
+        <View style={[styles.modalCard, styles.historyModalCard]}>
+          <Text style={styles.modalTitle}>Abgeschlossene Einkäufe</Text>
+          <Text style={styles.modalText}>
+            Gespeicherte Einkäufe bleiben auch nach einem Neustart auf diesem Gerät erhalten.
+          </Text>
+
+          <ScrollView
+            style={styles.historyScrollView}
+            contentContainerStyle={styles.historyScrollContent}>
+            {trips.map((trip) => {
+              const purchasedCount = trip.items.filter((item) => item.checked).length;
+              const skippedCount = trip.items.length - purchasedCount;
+
+              return (
+                <View key={trip.id} style={styles.historyTripCard}>
+                  <Text style={styles.historyTripDate}>{formatCompletedAt(trip.completedAt)}</Text>
+                  <Text style={styles.historyTripStore}>{getStoreDisplayName(trip.storeId)}</Text>
+                  <Text style={styles.historyTripSummary}>
+                    {purchasedCount} erledigt
+                    {skippedCount > 0 ? ` · ${skippedCount} offen beendet` : ''}
+                  </Text>
+                  <View style={styles.historyTripItems}>
+                    {trip.items.map((item) => (
+                      <View key={item.id} style={styles.historyTripItemRow}>
+                        <Text
+                          style={[
+                            styles.historyTripItemText,
+                            !item.checked && styles.historyTripItemOpen,
+                          ]}>
+                          {item.quantity} × {item.name}
+                        </Text>
+                        {!item.checked ? (
+                          <Text style={styles.historyTripItemStatus}>offen</Text>
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+
+          <Pressable
+            onPress={onClose}
+            style={[styles.modalCancelButton, styles.historyCloseButton]}
+            accessibilityRole="button"
+            accessibilityLabel="Verlauf schließen">
+            <Text style={styles.modalCancelButtonText}>Schließen</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -834,6 +1070,33 @@ const styles = StyleSheet.create({
   listContent: {
     paddingBottom: 12,
   },
+  emptyListText: {
+    color: '#6b7280',
+    fontSize: 14,
+    textAlign: 'center',
+    paddingVertical: 24,
+  },
+  finishShoppingButton: {
+    minHeight: 50,
+    borderRadius: 999,
+    backgroundColor: '#166534',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    marginBottom: 12,
+  },
+  finishShoppingButtonDisabled: {
+    backgroundColor: '#d1d5db',
+  },
+  finishShoppingButtonPressed: {
+    opacity: 0.7,
+  },
+  finishShoppingButtonText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+  },
   undoBar: {
     backgroundColor: '#ffffff',
     borderRadius: 12,
@@ -889,6 +1152,71 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
+  },
+  completedItemsSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#d1d5db',
+    paddingTop: 14,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  completedItemsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  completedItemsTitle: {
+    color: '#6b7280',
+    fontSize: 14,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  completedItemsCount: {
+    color: '#6b7280',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  historyCard: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  historyCardPressed: {
+    backgroundColor: '#f0fdf4',
+  },
+  historyCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  historyCardTitle: {
+    flex: 1,
+    color: '#111827',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  historyCardLink: {
+    color: '#2f9e44',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  historyCardText: {
+    color: '#374151',
+    fontSize: 13,
+    marginTop: 6,
+  },
+  historyCardMeta: {
+    color: '#6b7280',
+    fontSize: 12,
+    marginTop: 3,
   },
   itemRow: {
     flexDirection: 'row',
@@ -1023,6 +1351,69 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 16,
     padding: 20,
+  },
+  historyModalCard: {
+    maxHeight: '82%',
+  },
+  historyScrollView: {
+    flexGrow: 0,
+  },
+  historyScrollContent: {
+    gap: 12,
+    paddingBottom: 4,
+  },
+  historyTripCard: {
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+  },
+  historyTripDate: {
+    color: '#111827',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  historyTripStore: {
+    color: '#6b7280',
+    fontSize: 13,
+    marginTop: 2,
+  },
+  historyTripSummary: {
+    color: '#166534',
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  historyTripItems: {
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
+    marginTop: 10,
+    paddingTop: 8,
+    gap: 5,
+  },
+  historyTripItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  historyTripItemText: {
+    flex: 1,
+    color: '#374151',
+    fontSize: 13,
+  },
+  historyTripItemOpen: {
+    color: '#9a3412',
+  },
+  historyTripItemStatus: {
+    color: '#9a3412',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  historyCloseButton: {
+    alignSelf: 'flex-end',
+    marginTop: 16,
   },
   modalTitle: {
     color: '#111827',

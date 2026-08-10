@@ -5,6 +5,7 @@ import { UndoSnackbar } from '@/src/features/shopping-lists/components/undo-snac
 import { AsyncStorageShoppingListRepository } from '@/src/features/shopping-lists/async-storage-shopping-list-repository';
 import {
   deleteShoppingItem,
+  finishShopping as finishShoppingOperation,
   moveShoppingItem,
   restoreShoppingItemOrder,
   updateShoppingItem,
@@ -28,6 +29,7 @@ type ShoppingListsContextValue = {
   moveItem: (listId: string, itemId: string, direction: ShoppingItemMoveDirection) => void;
   toggleItem: (listId: string, itemId: string) => void;
   deleteItem: (listId: string, itemId: string) => void;
+  finishShopping: (listId: string) => void;
   canUndo: boolean;
   undoLastAction: () => void;
   lastUndoMessage: string | null;
@@ -134,6 +136,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
       title: trimmedTitle,
       storeId,
       items: [],
+      completedTrips: [],
     };
 
     setLists((currentLists) => {
@@ -303,6 +306,30 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
     });
   };
 
+  const finishShopping = (listId: string) => {
+    const tripId = `trip-${Crypto.randomUUID()}`;
+    const completedAt = new Date().toISOString();
+
+    setLists((currentLists) => {
+      const result = finishShoppingOperation(currentLists, listId, tripId, completedAt);
+
+      if (!result) {
+        return currentLists;
+      }
+
+      appendUndoAction(
+        {
+          type: 'shopping-finished',
+          listId,
+          tripId: result.completedTrip.id,
+          previousItems: result.previousItems,
+        },
+        'Einkauf beendet'
+      );
+      return result.lists;
+    });
+  };
+
   const undoLastAction = () => {
     setUndoStack((currentStack) => {
       const [lastAction, ...rest] = currentStack.slice().reverse();
@@ -367,6 +394,19 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
               lastAction.previousItemOrder
             );
           }
+          case 'shopping-finished': {
+            return currentLists.map((list) =>
+              list.id === lastAction.listId
+                ? {
+                    ...list,
+                    items: lastAction.previousItems,
+                    completedTrips: list.completedTrips.filter(
+                      (trip) => trip.id !== lastAction.tripId
+                    ),
+                  }
+                : list
+            );
+          }
           case 'list-renamed': {
             return currentLists.map((list) =>
               list.id === lastAction.listId ? { ...list, title: lastAction.previousTitle } : list
@@ -421,6 +461,7 @@ export function ShoppingListProvider({ children }: { children: React.ReactNode }
           moveItem,
           toggleItem,
           deleteItem,
+          finishShopping,
           canUndo: undoStack.length > 0,
           undoLastAction,
           lastUndoMessage,
